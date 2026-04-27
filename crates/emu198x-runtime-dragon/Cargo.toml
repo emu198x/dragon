@@ -1,0 +1,15 @@
+[package]
+name = "runtime-dragon"
+description = "Dragon 32 runtime bridge from machine-dragon-32 to the shared emu198x shell"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+emu198x-shell = { path = "../emu198x-shell" }
+machine-dragon-32 = { path = "../machine-dragon-32" }
+motorola-vdg-6847 = { path = "../motorola-vdg-6847" }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true
