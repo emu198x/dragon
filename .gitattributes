@@ -1,0 +1,3 @@
+# Carried from emu198x/emu198x's .gitattributes with these paths.
+/test-data/synthetic-firmware/dragon-32.rom binary
+/test-data/synthetic-firmware/dragon-32-control.rom binary
