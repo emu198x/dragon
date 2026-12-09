@@ -2,7 +2,12 @@
 use super::*;
 use emu198x_shell::{HeadlessScript, HeadlessSession, ScriptStep};
 use std::path::PathBuf;
-fn run(model: Model, name: &str, expected_crc: u32, hardware: common_dragon::DragonHardware) {
+fn run(
+    model: Model,
+    name: &str,
+    expected_crc: u32,
+    hardware: emu198x_common_dragon::DragonHardware,
+) {
     let dir = PathBuf::from(
         std::env::var_os("EMU198X_COCO_BOARD_ROM_DIR")
             .expect("directory with bas12.rom, bas13.rom and extbas11.rom"),
@@ -77,7 +82,7 @@ fn coco1_real_basic_boots_and_evaluates_typed_print() {
         Model::CoCo1Ntsc,
         "bas12.rom",
         0x5436_8805,
-        common_dragon::DragonHardware::CoCo1,
+        emu198x_common_dragon::DragonHardware::CoCo1,
     );
 }
 #[test]
@@ -87,6 +92,6 @@ fn coco2_real_basic_boots_and_evaluates_typed_print() {
         Model::CoCo2Ntsc,
         "bas13.rom",
         0xD8F4_D15E,
-        common_dragon::DragonHardware::CoCo2,
+        emu198x_common_dragon::DragonHardware::CoCo2,
     );
 }

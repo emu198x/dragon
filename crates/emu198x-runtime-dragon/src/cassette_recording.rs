@@ -1,6 +1,6 @@
 //! Decode the Dragon's motor-gated DAC waveform at the CAS export boundary.
 
-use common_dragon::{CassetteDacRun, CassetteRecording};
+use emu198x_common_dragon::{CassetteDacRun, CassetteRecording};
 use format198x_dragon_data_dragon_cas::{CasBlockKind, LEADER_BYTE, encode_cas, parse_cas};
 
 // Inside the Dragon, §8.4.4, describes one DAC sine cycle per bit, nominally

@@ -7,8 +7,8 @@
 //! Runs without ROMs: a zero-filled `DragonRuntime::blank` is enough to exercise
 //! peek/poke/pc/disassemble/step on RAM.
 
+use emu198x_runtime_dragon::{DragonRuntime, Model};
 use emu198x_shell::MachineCore;
-use runtime_dragon::{DragonRuntime, Model};
 
 #[test]
 fn debug_surface_works_on_6809() {

@@ -1,6 +1,8 @@
 //! This owner fixes decode and video while preserving native frame boundaries.
-use common_dragon::{DragonHardware, DragonState};
-use machine_dragon_64::{Dragon32, DragonHardwareModel, DragonKeyboard, ROM_SIZE, VideoStandard};
+use emu198x_common_dragon::{DragonHardware, DragonState};
+use emu198x_machine_dragon_64::{
+    Dragon32, DragonHardwareModel, DragonKeyboard, ROM_SIZE, VideoStandard,
+};
 fn rom() -> [u8; ROM_SIZE] {
     std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -8,10 +8,10 @@
 
 use std::path::PathBuf;
 
+use emu198x_runtime_dragon::{DragonRuntime, DragonSessionQueryProvider, Model};
 use emu198x_shell::{
     FirmwareImage, FirmwareSet, HeadlessSession, InputEvent, MachineCore, read_firmware_asset,
 };
-use runtime_dragon::{DragonRuntime, DragonSessionQueryProvider, Model};
 
 type Session = HeadlessSession<DragonRuntime, DragonSessionQueryProvider>;
 

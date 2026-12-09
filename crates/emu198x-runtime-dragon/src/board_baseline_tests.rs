@@ -123,9 +123,9 @@ fn prepared(model: Model, native: bool) -> DragonRuntime {
     for a in 0..6144_u16 {
         r.machine.poke(a, if a & 1 == 0 { 0x55 } else { 0xAA });
     }
-    let mut keyboard = machine_dragon_32::DragonKeyboard::new();
+    let mut keyboard = emu198x_machine_dragon_32::DragonKeyboard::new();
     keyboard
-        .press(machine_dragon_32::MatrixKey::new(1, 2))
+        .press(emu198x_machine_dragon_32::MatrixKey::new(1, 2))
         .expect("press");
     r.machine.set_keyboard(keyboard);
     if model == Model::Dragon64Pal {
@@ -254,9 +254,9 @@ fn wrong_profile_embedded_board_and_video_reject_atomically() {
         wrong_video.machine = wrong_video
             .machine
             .with_video_standard(if target.is_coco() {
-                common_dragon::VideoStandard::Pal
+                emu198x_common_dragon::VideoStandard::Pal
             } else {
-                common_dragon::VideoStandard::Ntsc
+                emu198x_common_dragon::VideoStandard::Ntsc
             });
         assert!(
             r.restore(&postcard::to_allocvec(&wrong_video).expect("wrong video"))

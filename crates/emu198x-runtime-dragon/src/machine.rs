@@ -1,12 +1,12 @@
 //! Static family selection among fixed Dragon and CoCo boards.
 use crate::Model;
-use common_dragon::DragonState;
-use common_dragon::*;
+use emu198x_common_dragon::DragonState;
+use emu198x_common_dragon::*;
+use emu198x_machine_dragon_32::Dragon32;
+use emu198x_machine_dragon_64::Dragon32 as Dragon64;
+use emu198x_machine_tandy_coco_1::Dragon32 as CoCo1;
+use emu198x_machine_tandy_coco_2::Dragon32 as CoCo2;
 use emu198x_motorola_vdg_6847::{TextPalette, TextScreen, VdgPalette};
-use machine_dragon_32::Dragon32;
-use machine_dragon_64::Dragon32 as Dragon64;
-use machine_tandy_coco_1::Dragon32 as CoCo1;
-use machine_tandy_coco_2::Dragon32 as CoCo2;
 /// Physical board selected by the existing runtime profile.
 #[derive(Debug, Clone)]
 pub enum DragonMachine {
@@ -177,13 +177,13 @@ impl DragonMachine {
         dispatch!(self,m=>m.cassette_motor_on())
     }
 
-    pub(crate) fn cassette_recording(&self) -> &common_dragon::CassetteRecording {
+    pub(crate) fn cassette_recording(&self) -> &emu198x_common_dragon::CassetteRecording {
         dispatch!(self,m=>m.cassette_recording())
     }
 
     pub(crate) fn restore_cassette_recording(
         &mut self,
-        recording: common_dragon::CassetteRecording,
+        recording: emu198x_common_dragon::CassetteRecording,
     ) {
         dispatch!(self,m=>m.restore_cassette_recording(recording));
     }

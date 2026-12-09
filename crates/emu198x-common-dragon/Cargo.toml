@@ -1,9 +1,11 @@
 [package]
-name = "common-dragon"
+name = "emu198x-common-dragon"
 description = "Shared Dragon/CoCo hardware substrate: MC6809, RAM/ROM map, PIA, SAM, keyboard, and VDG text capture"
 edition.workspace = true
-version.workspace = true
-publish = false
+# Published, and versioned on its own, since 2026-12-09, when its family
+# moved to its own repository
+# (decisions/workspace-shape.md, § Amendment 2026-11-02).
+version = "0.53.3"
 license.workspace = true
 repository.workspace = true
 
