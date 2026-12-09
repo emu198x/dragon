@@ -1,3 +1,8 @@
 # Carried from emu198x/emu198x's .gitattributes with these paths.
+/test-data/dragon/board-split-v2/*.state binary
+/test-data/dragon/board-split-v2/*.frames binary
+/test-data/dragon/board-split-v2/*.audio binary
+/test-data/dragon/board-split-v2/foreign/*.state binary
+/test-data/dragon/board-split-v2/control.rom binary
 /test-data/synthetic-firmware/dragon-32.rom binary
 /test-data/synthetic-firmware/dragon-32-control.rom binary
