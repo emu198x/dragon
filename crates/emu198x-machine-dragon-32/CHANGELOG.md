@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.4](https://github.com/emu198x/dragon/compare/emu198x-machine-dragon-32-v0.53.3...emu198x-machine-dragon-32-v0.53.4) - 2026-12-10
+
+### Changed
+
+- Uses `emu198x-common-dragon` 0.54.0, which takes its disk image type from
+  `format198x-dragon-data-dragon-disk` 0.2.0. This crate's own API does not
+  change.
+
 ### Changed
 
 - First release under the `emu198x-machine-dragon-32` name. Until now the crate was
