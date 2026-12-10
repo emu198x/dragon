@@ -9,9 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.54.0](https://github.com/emu198x/dragon/compare/emu198x-common-dragon-v0.53.3...emu198x-common-dragon-v0.54.0) - 2026-12-10
 
-### Fixed
+### Changed
 
-- *(runtime)* [**breaking**] report a Dragon disk that a VDK file cannot hold
+- **Breaking:** the disk image type in this crate's API,
+  `DragonDiskImage`, now comes from `format198x-dragon-data-dragon-disk`
+  0.2.0, so callers need that version too. Its `to_vdk_bytes` returns a
+  `Result` and refuses a geometry a VDK file cannot record.
 
 ### Removed
 

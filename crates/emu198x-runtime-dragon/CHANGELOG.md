@@ -9,9 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.54.0](https://github.com/emu198x/dragon/compare/emu198x-runtime-dragon-v0.53.3...emu198x-runtime-dragon-v0.54.0) - 2026-12-10
 
+### Changed
+
+- **Breaking:** `DragonRuntime::export_drive_vdk` returns
+  `Result<Option<Vec<u8>>, String>` instead of `Option<Vec<u8>>`. Handle the
+  error before the `Option`.
+- Uses `format198x-dragon-data-dragon-disk` 0.2.0 and
+  `format198x-dragon-data-dragon-pak` 0.2.0.
+
 ### Fixed
 
-- *(runtime)* [**breaking**] report a Dragon disk that a VDK file cannot hold
+- Exporting a disk whose geometry a VDK file cannot record, such as one
+  restored from a save state, is an error. It used to export a different disk.
 
 ### Changed
 
