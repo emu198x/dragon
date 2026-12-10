@@ -1,8 +1,9 @@
 //! Dragon family runtime.
 //!
-//! This crate is the first host-boundary wrapper for the fresh Dragon 32 path.
-//! It owns profile metadata and bridges `emu198x-machine-dragon-32` to the shared
-//! `emu198x-shell` `MachineCore` trait. It runs bounded MC6809 cycles and emits
+//! This crate is the host-boundary wrapper for the Dragon family. It owns
+//! profile metadata and bridges the fixed boards, `emu198x-machine-dragon-32`
+//! and `emu198x-machine-dragon-64`, to the shared `emu198x-shell`
+//! `MachineCore` trait. It runs bounded MC6809 cycles and emits
 //! the current MC6847 framebuffer as RGBA8888.
 
 mod cassette_recording;

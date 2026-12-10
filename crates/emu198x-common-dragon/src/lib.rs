@@ -1,11 +1,11 @@
-//! Dragon 32 machine substrate.
+//! Dragon machine substrate, shared by the Dragon 32 and Dragon 64 boards.
 //!
-//! This crate owns the reusable board-level state that was first proven in the
-//! `emu198x-dragon` harness: MC6809 execution, 32 KiB RAM, mirrored
-//! 16 KiB BASIC ROM, SAM-backed RAM paging, two MC6821 PIAs, MC6883 SAM
-//! latches, keyboard matrix input, and MC6847 text-screen capture. It
-//! deliberately stops short of a full native runtime; later runtime crates
-//! should build on this API rather than duplicating the harness wiring.
+//! This crate owns the reusable board-level state: MC6809 execution, 32 KiB
+//! base RAM, mirrored 16 KiB BASIC ROM, SAM-backed RAM paging, two MC6821
+//! PIAs, MC6883 SAM latches, keyboard matrix input, and MC6847 text-screen
+//! capture. [`DragonHardwareModel`] selects the Dragon 32 or Dragon 64
+//! memory decode. It deliberately stops short of a full native runtime;
+//! `emu198x-runtime-dragon` builds on this API.
 
 mod cassette_recording;
 pub mod disk_serde;
