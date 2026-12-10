@@ -1,6 +1,6 @@
 [package]
 name = "emu198x-runtime-dragon"
-description = "Dragon 32/64 runtime bridge from emu198x-machine-dragon-32 to the shared emu198x shell"
+description = "Dragon 32/64 runtime bridge from emu198x-machine-dragon-32 and emu198x-machine-dragon-64 to the shared emu198x shell"
 edition.workspace = true
 # Published, and versioned on its own, since 2026-12-09, when its family
 # moved to its own repository
