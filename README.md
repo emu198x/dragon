@@ -1,19 +1,150 @@
 # dragon
 
-The Dragon family: shared Dragon wiring, the Dragon 32 and 64 boards, and the headless runtime.
+The Dragon 32 and Dragon 64 as Rust crates: the shared wiring, a fixed board
+for each machine, and a headless runtime.
 
-| Crate | Registry |
+| Crate | What it is | Registry |
+|---|---|---|
+| [`emu198x-common-dragon`](https://github.com/emu198x/dragon/tree/main/crates/emu198x-common-dragon) | The shared machine: memory map, PIAs, SAM, keyboard, video, cassette and disk | [crates.io](https://crates.io/crates/emu198x-common-dragon) |
+| [`emu198x-machine-dragon-32`](https://github.com/emu198x/dragon/tree/main/crates/emu198x-machine-dragon-32) | The fixed Dragon 32 PAL board | [crates.io](https://crates.io/crates/emu198x-machine-dragon-32) |
+| [`emu198x-machine-dragon-64`](https://github.com/emu198x/dragon/tree/main/crates/emu198x-machine-dragon-64) | The fixed Dragon 64 PAL board | [crates.io](https://crates.io/crates/emu198x-machine-dragon-64) |
+| [`emu198x-runtime-dragon`](https://github.com/emu198x/dragon/tree/main/crates/emu198x-runtime-dragon) | Family metadata, snapshots, media and the headless runtime wrapper | [crates.io](https://crates.io/crates/emu198x-runtime-dragon) |
+
+Part of [Emu198x](https://emu198x.github.io/), a family of cycle-accurate
+retro-computing emulators. The Emu198x Dragon binary and the browser fleet
+use these crates.
+
+## What it models
+
+The common crate holds the machine. The two machine crates fix one physical
+board over it, and the runtime crate wraps both for the shell.
+
+- **Models:** the Dragon 32 and the Dragon 64, both PAL. The Dragon 64 has a
+  Dragon 32-compatible mode after a cold reset, a 64K mode with 48 KiB of
+  RAM, and an onboard 6551 serial port.
+- **Chips:** a 6809, two 6821 PIAs, a 6883 SAM and a 6847 video generator,
+  with the video drawn per byte along the beam.
+- **Memory:** 32 KiB of RAM, a mirrored 16 KiB BASIC ROM and SAM-backed paging.
+- **Input:** the keyboard matrix and analogue joysticks.
+- **Media:** plain ROM and Games Master cartridges, CAS tapes with cassette
+  save recorded and exported as CAS, and DragonDOS disks read as VDK.
+- **Runtime:** snapshots, headless sessions and a debug target.
+
+The crates ship no ROM. You supply it.
+
+The 6809, 6821, 6883, 6847 and 6551 are separate crates with their own
+pages. This repository wires them together.
+
+The boards are the two PAL machines. The source names no other board or chip
+revision, and I have not checked whether there were any.
+
+## Using it
+
+```rust
+use emu198x_machine_dragon_32::{Dragon32, ROM_SIZE};
+
+// The 16 KiB BASIC ROM.
+let image = std::fs::read("dragon32.rom").expect("ROM image");
+let rom: [u8; ROM_SIZE] = image.try_into().expect("a 16 KiB ROM");
+let mut dragon = Dragon32::new(&rom);
+
+// Run one video frame, with no trace entries kept.
+let (report, frame_done) = dragon.run_frame(0);
+let _ = (report, frame_done);
+```
+
+The [API documentation](https://docs.rs/emu198x-machine-dragon-32) is on
+docs.rs. The Dragon 64 is
+[the same call](https://docs.rs/emu198x-machine-dragon-64) in its own crate,
+and the [runtime crate](https://docs.rs/emu198x-runtime-dragon) is the one
+the shell drives.
+
+## How it is checked
+
+Each row is a group of tests in the crates'
+[`tests/`](https://github.com/emu198x/dragon/tree/main/crates) directories
+or in the common crate's `src/lib.rs`. The ROMs are copyrighted and not in
+the repository. Tests that need a real ROM skip themselves, or are
+`#[ignore]`d, on a machine that has none, so they do not run on the public CI.
+
+| Area | Checked against |
 |---|---|
-| [`emu198x-common-dragon`](crates/emu198x-common-dragon) | [crates.io](https://crates.io/crates/emu198x-common-dragon) |
-| [`emu198x-machine-dragon-32`](crates/emu198x-machine-dragon-32) | [crates.io](https://crates.io/crates/emu198x-machine-dragon-32) |
-| [`emu198x-machine-dragon-64`](crates/emu198x-machine-dragon-64) | [crates.io](https://crates.io/crates/emu198x-machine-dragon-64) |
-| [`emu198x-runtime-dragon`](crates/emu198x-runtime-dragon) | [crates.io](https://crates.io/crates/emu198x-runtime-dragon) |
+| Start-up with project-written firmware, both boards | That the 6809 fetches its reset vector, runs, fills display RAM and the video draws a frame. The test says it does not show the real firmware boots |
+| Board identity | That each fixed board owns its decode and video and keeps native frame boundaries |
+| Real ROM: BASIC prompt, keyboard, 64K mode, CAS loading | The real firmware reaching the behaviour. The prompt test also compares a stored golden image that the test can regenerate. These are the project's own captures, not photographs of hardware |
+| Dragon 64 serial port | The Dragon 64 ROM's own RS-232 routines, run against a host loopback: "The ROM is the oracle; the host side only moves bytes" |
+| Cassette save and export | A real-ROM test saves 600 bytes, exports CAS and reloads it, including a restore partway through the save |
+| Frame sync timing, Dragon 64 serial decode and interrupt wiring | MAME and XRoar, named in source comments. They are implementations, not measurements of hardware |
+| Disk | Unit tests only. An open issue says functional disk tests are not evidence of cycle accuracy |
+| Save and restore | The repository's own earlier saved states and frames, captured from project-written firmware and media. The tests also check that two CoCo saves are refused |
+| Debug target | A blank runtime: peek, poke, program counter, disassembly and step |
 
-Part of [Emu198x](https://github.com/emu198x/emu198x), a family of
-cycle-accurate retro-computing emulators. Used by the Emu198x Dragon binary and the browser fleet.
+No test here compares the crates with a recording from a real Dragon.
 
-Each crate is versioned on its own and bumps only when it changes. Releases go
-through release-plz: merging its release pull request tags the crate and
-publishes it.
+## Known accuracy bugs
+
+Every Emu198x chip shares one issue tracker, in the
+[emulator's repository](https://github.com/emu198x/emu198x/issues?q=is%3Aissue%20is%3Aopen%20label%3Achip%3Adragon),
+where this repository's issues carry the `chip:dragon` label. This list was
+last checked against it on 10 December 2026.
+
+No accuracy bugs are open against these crates.
+
+## Uncertainties
+
+These are places where I don't know that the crates are right.
+
+- **Disk timing.** DragonDOS DIR and SAVE run from the ROM. The DRQ,
+  INTRQ and index timing has not been compared with XRoar or identified
+  hardware, and I have no timing-sensitive guest.
+  ([emu198x#333](https://github.com/emu198x/emu198x/issues/333))
+- **PAL overscan.** The display is calibrated to a 372 by 243 crop. It has
+  not been checked against full PAL overscan or the reported 386 half-pixel
+  span of the 6847.
+  ([emu198x#2544](https://github.com/emu198x/emu198x/issues/2544))
+- **Analogue audio.** Whether the real output filtering matters is still to
+  be investigated.
+  ([emu198x#2544](https://github.com/emu198x/emu198x/issues/2544))
+- **Cassette leader.** A CAS file drops the tape's leader, so the runtime
+  puts it back, only ahead of a block whose checksum verifies. The source's
+  measurement over a 97-tape sample is that 96 bytes of leader loads 27 tapes,
+  128 loads 90 and 192 loads 89. It does not say why the rest fail.
+
+## Not modelled
+
+- **Cartridges other than plain ROM and Games Master.** The issue says to
+  wait until there is a named board and a runnable guest.
+  ([emu198x#336](https://github.com/emu198x/emu198x/issues/336))
+- **JVC sector images and DMK raw tracks.** Disks are VDK only.
+  ([emu198x#335](https://github.com/emu198x/emu198x/issues/335))
+- **Expansion hardware beyond the sound-enable line.** It is still to be
+  investigated.
+  ([emu198x#2544](https://github.com/emu198x/emu198x/issues/2544))
+
+## Reporting a difference from real hardware
+
+Open an issue on
+[emu198x/emu198x](https://github.com/emu198x/emu198x/issues/new/choose),
+whether you use these crates on their own or inside the emulator. This
+repository takes pull requests but not issues, so that every report is in
+one place and nobody has to know which chip is at fault before filing.
+
+The most useful reports name the Dragon model, include the program or
+register sequence, and say what real hardware does and how you know: a manual
+page, a recording, or a test from a suite.
+
+## Contributing
+
+See the [contributing guide](https://github.com/emu198x/.github/blob/main/CONTRIBUTING.md).
+A fix should cite the hardware source it follows and come with a test that
+fails without it.
+
+## Releases and licence
+
+Each crate is versioned on its own and bumps only when it changes; see the
+changelog in each crate's directory, for example the
+[common crate's](https://github.com/emu198x/dragon/blob/main/crates/emu198x-common-dragon/CHANGELOG.md).
+Releases go through release-plz: merging its release pull request tags the
+crates and publishes them.
 
 Licensed GPL-2.0-or-later.
