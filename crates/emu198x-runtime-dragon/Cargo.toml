@@ -5,21 +5,21 @@ edition.workspace = true
 # Published, and versioned on its own, since 2026-12-09, when its family
 # moved to its own repository
 # (decisions/workspace-shape.md, § Amendment 2026-11-02).
-version = "0.53.3"
+version = "0.54.0"
 license.workspace = true
 repository.workspace = true
 # The repository README, so crates.io shows the same page as GitHub.
 readme = "../../README.md"
 
 [dependencies]
-emu198x-common-dragon = { path = "../emu198x-common-dragon", version = "0.53.0" }
+emu198x-common-dragon = { path = "../emu198x-common-dragon", version = "0.54.0" }
 emu198x-shell = { workspace = true }
 format198x-dragon-data-dragon-bin = "0.1.0"
 format198x-dragon-data-dragon-cas = "0.1.0"
 format198x-dragon-data-dragon-disk = "0.2.0"
 format198x-dragon-data-dragon-pak = "0.2.0"
-emu198x-machine-dragon-32 = { path = "../emu198x-machine-dragon-32", version = "0.53.0" }
-emu198x-machine-dragon-64 = { path = "../emu198x-machine-dragon-64", version = "0.53.0" }
+emu198x-machine-dragon-32 = { path = "../emu198x-machine-dragon-32", version = "0.53.4" }
+emu198x-machine-dragon-64 = { path = "../emu198x-machine-dragon-64", version = "0.53.4" }
 emu198x-motorola-vdg-6847 = "0.1.0"
 postcard = { workspace = true }
 serde = { workspace = true }

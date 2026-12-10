@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.0](https://github.com/emu198x/dragon/compare/emu198x-runtime-dragon-v0.53.3...emu198x-runtime-dragon-v0.54.0) - 2026-12-10
+
+### Fixed
+
+- *(runtime)* [**breaking**] report a Dragon disk that a VDK file cannot hold
+
 ### Changed
 
 - First release under the `emu198x-runtime-dragon` name. Until now the crate was
