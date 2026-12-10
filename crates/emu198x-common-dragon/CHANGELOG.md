@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MatrixKey::from_coco_key`, and the `CoCo1` and `CoCo2` board identities.
   They live on in `emu198x-common-tandy-coco`.
 
+## [0.53.3] - 2026-12-09
+
 ### Changed
 
 - First release under the `emu198x-common-dragon` name. Until now the crate was

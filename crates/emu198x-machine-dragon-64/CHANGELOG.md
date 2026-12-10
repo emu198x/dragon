@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `format198x-dragon-data-dragon-disk` 0.2.0. This crate's own API does not
   change.
 
+## [0.53.3] - 2026-12-09
+
 ### Changed
 
 - First release under the `emu198x-machine-dragon-64` name. Until now the crate was
