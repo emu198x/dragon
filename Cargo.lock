@@ -362,15 +362,15 @@ checksum = "f73f0bb82c1a5335755a374ebb53d7881a2daa3dd2bf8b7dc8b567bac4d762f8"
 
 [[package]]
 name = "format198x-dragon-data-dragon-disk"
-version = "0.1.1"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae96f9868cddb9288c4b84563f564e4f1b2797102d343f305ceee5b3cc726165"
+checksum = "ec1cbd902dfd9a861b620651fabfc95511fd47d63a11bc1563b0344f5151a48b"
 
 [[package]]
 name = "format198x-dragon-data-dragon-pak"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e352408b5f6b10050f17b56a3c1e8bb0d2d28fa4cb2b814285c2d8c5155d9564"
+checksum = "5b51dd21f838e75ad37fd78884f831ebe5ccd0094e47c3eeb2a6be7f72627f1e"
 
 [[package]]
 name = "futures-core"

@@ -390,11 +390,18 @@ impl DragonRuntime {
     }
 
     /// Serializes the current mutated VDK image from a zero-based DragonDOS drive.
-    #[must_use]
-    pub fn export_drive_vdk(&self, drive: usize) -> Option<Vec<u8>> {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the disk's geometry is not one a VDK file can
+    /// record (18 sectors of 256 bytes). A disk restored from a save state can
+    /// have another geometry.
+    pub fn export_drive_vdk(&self, drive: usize) -> Result<Option<Vec<u8>>, String> {
         self.machine
             .disk_image(drive)
             .map(DragonDiskImage::to_vdk_bytes)
+            .transpose()
+            .map_err(|err| format!("cannot write drive {} as VDK: {err}", drive + 1))
     }
 
     fn snapshot_payload(&self, version: u32) -> DragonRuntimeSnapshotRefV1<'_> {
@@ -2158,6 +2165,22 @@ mod tests {
     }
 
     #[test]
+    fn export_drive_vdk_refuses_a_geometry_vdk_cannot_record() {
+        let mut runtime = DragonRuntime::blank(Model::Dragon32Pal);
+        let disk = DragonDiskImage::from_parts(2, 1, 10, 256, vec![0xE5; 2 * 10 * 256])
+            .expect("a 10-sector disk is a valid image");
+        runtime
+            .machine
+            .insert_disk(0, disk)
+            .expect("a 10-sector disk should mount");
+
+        let err = runtime
+            .export_drive_vdk(0)
+            .expect_err("VDK records only 18 sectors of 256 bytes");
+        assert!(err.contains("drive 1"), "{err}");
+    }
+
+    #[test]
     fn export_drive_vdk_returns_live_machine_disk_image() {
         let mut runtime = DragonRuntime::blank(Model::Dragon32Pal);
         let disk = dragon_vdk();
@@ -2173,7 +2196,10 @@ mod tests {
             .insert_disk(0, updated)
             .expect("updated disk should mount");
 
-        let exported = runtime.export_drive_vdk(0).expect("drive 1 should export");
+        let exported = runtime
+            .export_drive_vdk(0)
+            .expect("the disk should encode")
+            .expect("drive 1 should export");
         let reparsed = parse_vdk(&exported).expect("exported VDK should parse");
 
         assert_eq!(reparsed.sector(0, 0, 1).expect("sector 1")[0], 0x5a);
@@ -2187,7 +2213,10 @@ mod tests {
         media.push(MediaImage::new("drive-1", MediaKind::Disk, &disk));
         runtime.load_media(&media).expect("disk should load");
 
-        let exported = runtime.export_drive_vdk(0).expect("drive 1 should export");
+        let exported = runtime
+            .export_drive_vdk(0)
+            .expect("the disk should encode")
+            .expect("drive 1 should export");
         let reparsed = parse_vdk(&exported).expect("exported VDK should parse");
 
         assert!(
@@ -2264,7 +2293,10 @@ mod tests {
         restored
             .restore(&snapshot)
             .expect("snapshot should restore");
-        let exported = restored.export_drive_vdk(0).expect("drive 1 should export");
+        let exported = restored
+            .export_drive_vdk(0)
+            .expect("the disk should encode")
+            .expect("drive 1 should export");
         let reparsed = parse_vdk(&exported).expect("exported VDK should parse");
 
         assert!(reparsed.contains_directory_entry(b"CODX", b"BAS"));
