@@ -37,6 +37,11 @@ impl Fixture {
         let mut command = Command::new(env!("CARGO_BIN_EXE_emu198x-dragon"));
         // The file convention must work without HOME or installed ROMs.
         command.env_clear();
+        // Keep the coverage profile path so the launch is measured; without
+        // it the binary also drops a profile file into the crate directory.
+        if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+            command.env("LLVM_PROFILE_FILE", profile);
+        }
         command.env("EMU198X_DRAGON_ROM_DIR", &self.0);
         command
     }
