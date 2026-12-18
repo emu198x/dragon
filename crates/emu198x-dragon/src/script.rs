@@ -3499,7 +3499,8 @@ fn run_runtime_smoke_inner(
     {
         (false, None, None)
     } else {
-        apply_smoke_joystick_steps(&mut session, joystick_steps)?;
+        let held_visible_change =
+            apply_smoke_joystick_steps(&mut session, joystick_steps, &start_screenshot_frame)?;
         apply_smoke_joystick_axis_steps(&mut session, joystick_axis_steps)?;
         joystick_axis_sweep_results = apply_smoke_joystick_axis_sweeps(
             &mut session,
@@ -3519,8 +3520,11 @@ fn run_runtime_smoke_inner(
             &session,
             &joystick_frame,
         )?;
+        let sweep_visible_change = joystick_axis_sweep_results
+            .iter()
+            .any(|result| result.visible_change);
         (
-            joystick_frame != start_screenshot_frame,
+            held_visible_change || sweep_visible_change || joystick_frame != start_screenshot_frame,
             Some(joystick_screen_text),
             joystick_screenshot,
         )
@@ -5511,10 +5515,18 @@ fn tap_key_combo_with_trace(
     Ok(())
 }
 
+/// Apply each joystick step, holding the control for the step's frames.
+///
+/// Returns whether any frame captured while a control was held differs from
+/// `baseline_frame`. Programs that track the stick only while it is held,
+/// such as a position display that recentres on release, show their response
+/// only then, so the frame after the final release cannot be relied on.
 fn apply_smoke_joystick_steps(
     session: &mut HeadlessSession<DragonRuntime, DragonSessionQueryProvider>,
     steps: &[SmokeJoystickStep],
-) -> Result<(), String> {
+    baseline_frame: &[u8],
+) -> Result<bool, String> {
+    let mut held_visible_change = false;
     for step in steps {
         let name = step.control.name();
         if step.control == SmokeJoystickControl::Idle {
@@ -5534,6 +5546,13 @@ fn apply_smoke_joystick_steps(
                 step.port, step.frames
             )
         })?;
+        let held_frame = session.screenshot_png_bytes().map_err(|err| {
+            format!(
+                "failed to capture frame while holding port {} {name}: {err}",
+                step.port
+            )
+        })?;
+        held_visible_change |= held_frame != baseline_frame;
         session.queue_input(InputEvent::Button {
             port: step.port,
             name: name.into(),
@@ -5543,7 +5562,7 @@ fn apply_smoke_joystick_steps(
             .run_frames(KEY_EDGE_FRAMES)
             .map_err(|err| format!("joystick release port {} {name} failed: {err}", step.port))?;
     }
-    Ok(())
+    Ok(held_visible_change)
 }
 
 fn apply_smoke_joystick_axis_steps(
