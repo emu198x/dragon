@@ -22,7 +22,13 @@ Options:
 
 Environment:
     EMU198X_VERIFY_OUT_DIR       output directory [default: target/dragon-verification]
-    EMU198X_REFERENCE_ROOT       local reference archive root
+    EMU198X_REFERENCE_ROOT       local reference archive root; the default
+                                  media paths below follow TOSEC's layout,
+                                  with TOSEC's "Dragon Data" folder at
+                                  ${EMU198X_REFERENCE_ROOT}/dragon
+    EMU198X_STRICT_FIXTURES      when set and non-empty, a step whose ROM or
+                                  media is missing fails instead of skipping
+    EMU198X_SKIP_LOG             append one "step<TAB>reason" line per skip
     EMU198X_DRAGON32_ROM         Dragon 32 BASIC ROM or zip archive
     EMU198X_DRAGON64_COMPAT_ROM  Dragon 64 compatible-mode ROM or zip archive
     EMU198X_DRAGON64_ROM         Dragon 64 64-mode BASIC ROM or zip archive
@@ -94,6 +100,9 @@ record() {
         "$(json_escape "${detail}")" >> "${report}"
 }
 
+# A failing step is recorded and the run carries on, so one failure cannot
+# hide the result of every step after it. The script exits 1 at the end if
+# any step failed.
 run_step() {
     local name="$1"
     shift
@@ -106,7 +115,6 @@ run_step() {
     else
         record "${name}" "fail" "${log}" "command failed"
         printf 'FAIL %s (see %s)\n' "${name}" "${log}" >&2
-        return 1
     fi
 }
 
@@ -125,15 +133,25 @@ run_step_expect_file() {
     else
         record "${name}" "fail" "${log}" "missing ${needle} in ${file}"
         printf 'FAIL %s (see %s)\n' "${name}" "${log}" >&2
-        return 1
     fi
 }
 
+# A step that cannot run for want of a ROM or media file. The summary counts
+# it, and under EMU198X_STRICT_FIXTURES it fails: a machine that claims to
+# hold the media must not report success for steps that never ran.
 skip_step() {
     local name="$1"
     local detail="$2"
-    printf 'SKIP %s: %s\n' "${name}" "${detail}"
-    record "${name}" "skip" "" "${detail}"
+    if [[ -n "${EMU198X_SKIP_LOG:-}" ]]; then
+        printf '%s\t%s\n' "${name}" "${detail}" >> "${EMU198X_SKIP_LOG}"
+    fi
+    if [[ -n "${EMU198X_STRICT_FIXTURES:-}" ]]; then
+        printf 'FAIL %s: %s (EMU198X_STRICT_FIXTURES is set)\n' "${name}" "${detail}" >&2
+        record "${name}" "fail" "" "missing fixture: ${detail}"
+    else
+        printf 'SKIP %s: %s\n' "${name}" "${detail}"
+        record "${name}" "skip" "" "${detail}"
+    fi
 }
 
 first_existing_file() {
@@ -769,7 +787,14 @@ if [[ "${mode}" != "unit" ]]; then
     fi
 fi
 
-printf '\nReport: %s\n' "${report}"
-if grep -q '"status":"fail"' "${report}"; then
+passed="$(grep -c '"status":"pass"' "${report}" || true)"
+failed="$(grep -c '"status":"fail"' "${report}" || true)"
+skipped="$(grep -c '"status":"skip"' "${report}" || true)"
+printf '\n%s passed, %s failed, %s skipped\n' "${passed}" "${failed}" "${skipped}"
+if [[ "${skipped}" -gt 0 ]]; then
+    printf 'Skipped steps did not run. Set EMU198X_STRICT_FIXTURES=1 to fail them.\n'
+fi
+printf 'Report: %s\n' "${report}"
+if [[ "${failed}" -gt 0 ]]; then
     exit 1
 fi
