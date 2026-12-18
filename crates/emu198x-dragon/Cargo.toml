@@ -3,7 +3,11 @@ homepage.workspace = true
 name = "emu198x-dragon"
 description = "Native Dragon 32/64 verifier with interactive UI, headless harness, and MCP modes"
 edition.workspace = true
-version.workspace = true
+# The emulator people install. It isn't on crates.io: its tag starts
+# release.yml, which builds the downloads and the Homebrew formula. Its
+# versions carry on from the suite's, whose releases it shipped in until
+# 0.65.0, so Homebrew always sees an upgrade.
+version = "0.66.0"
 publish = false
 license.workspace = true
 repository.workspace = true
@@ -24,10 +28,10 @@ format198x-dragon-data-dragon-bin = "0.1.0"
 format198x-dragon-data-dragon-cas = "0.1.0"
 format198x-dragon-data-dragon-disk = "0.2.0"
 format198x-dragon-data-dragon-pak = "0.2.0"
-emu198x-machine-dragon-32 = "0.53.4"
+emu198x-machine-dragon-32 = { path = "../emu198x-machine-dragon-32", version = "0.53.4" }
 emu198x-motorola-vdg-6847 = "0.1.0"
 png = { workspace = true }
-emu198x-runtime-dragon = "0.54.0"
+emu198x-runtime-dragon = { path = "../emu198x-runtime-dragon", version = "0.54.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror.workspace = true
@@ -43,8 +47,7 @@ emu198x-app-icon = "0.46.0"
 [lints]
 workspace = true
 
-# `publish = false` (added in 63fac19e) keeps this off crates.io but also
-# hides it from cargo-dist, which owns the GitHub Release. `dist = true`
-# restores it without publishing.
+# `publish = false` keeps this off crates.io but also hides it from cargo-dist,
+# which owns the GitHub Release. `dist = true` restores it without publishing.
 [package.metadata.dist]
 dist = true

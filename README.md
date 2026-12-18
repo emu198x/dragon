@@ -1,7 +1,32 @@
 # dragon
 
-The Dragon 32 and Dragon 64 as Rust crates: the shared wiring, a fixed board
-for each machine, and a headless runtime.
+A Dragon 32 and Dragon 64 emulator for macOS, Linux and Windows, and the Rust
+crates it is built from: the shared wiring, a fixed board for each machine, and
+a headless runtime.
+
+## Running the emulator
+
+With [Homebrew](https://brew.sh/), on macOS or Linux:
+
+```sh
+brew install emu198x/tap/emu198x-dragon
+```
+
+Or take an archive for macOS, Linux or Windows from the
+[downloads page](https://emu198x.github.io/downloads/).
+
+You supply the Dragon's own ROMs. Put them in `~/.emu198x/roms/dragon/` as
+`dragon32.rom`, and for the Dragon 64 `dragon64-compat.rom` and `dragon64.rom`.
+Then:
+
+```sh
+emu198x-dragon --model dragon64 --tape game.cas --autoload
+```
+
+`--cart`, `--disk`, `--bin` and `--snapshot` load the other media. `--help`
+lists the rest, including scripts, screenshots and the headless checks.
+
+## The crates
 
 | Crate | What it is | Registry |
 |---|---|---|
@@ -11,8 +36,8 @@ for each machine, and a headless runtime.
 | [`emu198x-runtime-dragon`](https://github.com/emu198x/dragon/tree/main/crates/emu198x-runtime-dragon) | Family metadata, snapshots, media and the headless runtime wrapper | [crates.io](https://crates.io/crates/emu198x-runtime-dragon) |
 
 Part of [Emu198x](https://emu198x.github.io/), a family of cycle-accurate
-retro-computing emulators. The Emu198x Dragon binary and the browser fleet
-use these crates.
+retro-computing emulators. The emulator here and Emu198x's browser players use
+these crates.
 
 ## What it models
 
@@ -142,9 +167,12 @@ fails without it.
 ## Releases and licence
 
 Each crate is versioned on its own and bumps only when it changes; see the
-changelog in each crate's directory, for example the
+changelog in each crate's directory, such as
+[the emulator's](https://github.com/emu198x/dragon/blob/main/crates/emu198x-dragon/CHANGELOG.md)
+or the
 [common crate's](https://github.com/emu198x/dragon/blob/main/crates/emu198x-common-dragon/CHANGELOG.md).
 Releases go through release-plz: merging its release pull request tags the
-crates and publishes them.
+crates and publishes them. The emulator's tag builds its downloads and its
+Homebrew formula.
 
 Licensed GPL-2.0-or-later.

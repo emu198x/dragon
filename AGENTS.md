@@ -2,10 +2,12 @@
 
 > Read [`PRINCIPLES.md`](PRINCIPLES.md) first. [`MANIFESTO.md`](MANIFESTO.md) is why the project exists.
 
-The Dragon family: shared Dragon wiring, the Dragon 32 and 64 boards, and the headless runtime. It moved out of
+The Dragon family: shared Dragon wiring, the Dragon 32 and 64 boards, the headless runtime, and the emulator people install. It moved out of
 [emu198x/emu198x](https://github.com/emu198x/emu198x) with its history under that
 repository's [workspace-shape decision](https://github.com/emu198x/emu198x/blob/main/decisions/workspace-shape.md),
-and is published so machines and siblings take it from crates.io.
+and the libraries are published so machines and siblings take them from
+crates.io. The emulator, `crates/emu198x-dragon`, isn't: its tag starts
+`release.yml`, which builds, signs and publishes the downloads.
 
 ## Binding rules
 
@@ -38,5 +40,12 @@ An interface shape alone neither proves accuracy nor justifies a rewrite.
   several families is a decision in `emu198x/emu198x`'s `decisions/`.
 - Land work through pull requests, rebase-merged. Every commit subject and PR
   title is a conventional commit; `feat`, `fix`, `perf` and `revert` earn a release.
+- A fix in a library releases the emulator too, with that fix in its notes
+  (`changelog_include` in `release-plz.toml`). A new shell, desktop window or
+  chip reaches it when Dependabot raises the version here.
+- `gtk-window-version` in `release.yml` pins the Linux window. Raise it when
+  `emu198x-ui`'s window protocol changes; the build fails until you do.
+- To build all five packages for a branch without publishing them:
+  `gh workflow run release.yml --ref <branch>`.
 - A change to the public API is a change for every machine that uses it. Say what
   an existing caller has to do.
