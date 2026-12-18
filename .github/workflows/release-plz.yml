@@ -26,6 +26,8 @@ jobs:
       DISCORD_RELEASE_WEBHOOK_ALL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_ALL }}
     with:
       announce: true
+      # release.yml announces the emulator once its downloads are up.
+      announce-skip: emu198x-dragon
       # The semver check builds the crates, and their audio and gamepad
       # dependencies need these headers, as in CI.
       linux-packages: pkg-config libasound2-dev libudev-dev

@@ -1,0 +1,54 @@
+name: Release
+
+# Builds, signs and publishes the emulator, through the workflow every 198x
+# repository that ships a program shares (stevehill1981/198x-workflows).
+on:
+  # Every PR runs the cheap plan. Each merge to main builds and tests all five
+  # packages without publishing them; to do that for a PR branch first, run
+  # `gh workflow run release.yml --ref <branch>`.
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    # Only the emulator's tag. The library crates are tagged too, and
+    # release-plz has already published those.
+    tags:
+      - 'emu198x-dragon-v[0-9]+.[0-9]+.[0-9]+*'
+
+# A newer push supersedes a PR or branch build; a release tag is never cancelled.
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  "contents": "write"
+  "actions": "read"
+
+jobs:
+  release:
+    name: release
+    uses: stevehill1981/198x-workflows/.github/workflows/binary-release.yml@v1
+    with:
+      homebrew-tap-repository: emu198x/homebrew-tap
+      package-prefix: emu198x-
+      require-release-secrets: true
+      gtk-window-version: 0.61.0
+      # The release notes link to the site's downloads page in place of
+      # cargo-dist's install sections.
+      downloads-url: https://emu198x.github.io/downloads/
+      qualify-linux-packages: libasound2-dev libudev-dev pkg-config libgtk-4-dev
+    # Named, not `inherit`: GitHub passes inherited secrets only within one
+    # organisation or enterprise, and the shared workflow is in a personal
+    # account. A secret that is not set arrives empty.
+    secrets:
+      RELEASE_PLZ_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      CODESIGN_CERTIFICATE: ${{ secrets.CODESIGN_CERTIFICATE }}
+      CODESIGN_CERTIFICATE_PASSWORD: ${{ secrets.CODESIGN_CERTIFICATE_PASSWORD }}
+      CODESIGN_IDENTITY: ${{ secrets.CODESIGN_IDENTITY }}
+      NOTARYTOOL_KEY: ${{ secrets.NOTARYTOOL_KEY }}
+      NOTARYTOOL_KEY_ID: ${{ secrets.NOTARYTOOL_KEY_ID }}
+      NOTARYTOOL_ISSUER: ${{ secrets.NOTARYTOOL_ISSUER }}
+      DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+      DISCORD_RELEASE_WEBHOOK_ALL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_ALL }}

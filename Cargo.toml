@@ -1,4 +1,4 @@
-# dragon: The Dragon family: shared Dragon wiring, the Dragon 32 and 64 boards, and the headless runtime.
+# dragon: The Dragon family: shared Dragon wiring, the Dragon 32 and 64 boards, the headless runtime, and the emulator people install.
 #
 # Moved out of emu198x/emu198x with its history on 2026-12-09,
 # under decisions/workspace-shape.md there: one repository per CPU,
@@ -20,6 +20,8 @@ png = "0.18"
 postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+thiserror = "2"
+zip = { version = "9.0", default-features = false, features = ["deflate"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -37,3 +39,48 @@ split-debuginfo = "unpacked"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# How the emulator is packaged. These settings match emu198x/emu198x's, which
+# explains the choices at more length.
+[workspace.metadata.dist]
+cargo-dist-version = "0.34.0"
+ci = "github"
+installers = ["homebrew"]
+tap = "emu198x/homebrew-tap"
+publish-jobs = ["homebrew"]
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
+pr-run-mode = "upload"
+unix-archive = ".tar.gz"
+# The icon, for a Linux desktop entry to point at, and the Linux GTK window,
+# which release.yml installs before dist runs. dist's includes are the same for
+# every target, so libexec/ is empty in the macOS and Windows archives.
+include = ["packaging/emu198x.png", "target/gtk-window/libexec"]
+# release.yml calls the shared binary-release workflow, which is maintained by
+# hand, so dist must not expect its own.
+allow-dirty = ["ci"]
+# The shared workflow passes dist the certificate only when every signing and
+# notarisation secret is set; otherwise the Mac build is unsigned.
+macos-sign = true
+
+# cpal needs ALSA's headers, gilrs udev's, and the GTK window GTK 4's.
+[workspace.metadata.dist.dependencies.apt]
+libasound2-dev = { version = "*", stage = ["build"] }
+libgtk-4-dev = { version = "*", stage = ["build"] }
+libudev-dev = { version = "*", stage = ["build"] }
+pkg-config = { version = "*", stage = ["build"] }
+
+# GitHub's Apple Silicon Macs are scarce enough to hold up a release, and an
+# Intel Mac builds for both.
+[workspace.metadata.dist.github-custom-runners.aarch64-apple-darwin]
+runner = "macos-15-intel"
+host = "x86_64-apple-darwin"
+
+[workspace.metadata.dist.github-custom-runners.aarch64-unknown-linux-gnu]
+runner = "ubuntu-22.04-arm"
+host = "aarch64-unknown-linux-gnu"
+
+[profile.dist]
+inherits = "release"
+# Cross-crate optimisation made each link take most of a minute and the
+# emulator no smaller or faster.
+lto = false

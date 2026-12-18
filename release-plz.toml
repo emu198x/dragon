@@ -5,6 +5,8 @@
 [workspace]
 publish = true
 git_release_enable = true
+# "Latest" belongs to the emulator, the one release here with downloads.
+git_release_latest = false
 git_tag_enable = true
 changelog_update = true
 # Only reader-facing changes earn a release. Release-process work uses `ci:` or
@@ -31,3 +33,21 @@ commit_parsers = [
   { message = "^Merge", skip = true },
   { message = ".*", group = "Other" },
 ]
+
+# The emulator isn't published to crates.io, so its version comes from its
+# tags. The tag starts release.yml, which makes the GitHub release itself.
+[[package]]
+name = "emu198x-dragon"
+git_only = true
+# A fix in a library is a fix in the emulator, and people read about it here.
+changelog_include = [
+  "emu198x-common-dragon",
+  "emu198x-machine-dragon-32",
+  "emu198x-machine-dragon-64",
+  "emu198x-runtime-dragon",
+]
+publish = false
+git_release_enable = false
+# Off until its first release from here: release-plz tags any version it finds
+# no tag for, so merging this with it on would release at once.
+release = false
