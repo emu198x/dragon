@@ -3469,6 +3469,20 @@ impl DragonState {
             });
         }
 
+        if autorun {
+            // Let the instruction in progress finish first. Moving the program
+            // counter mid-instruction leaves the CPU's cycle sequence running,
+            // and it reads the program's first byte as its own operand. A
+            // finished instruction also can't write over the payload. During
+            // the reset sequence there is no instruction in progress, and
+            // clearing reset_phase below starts the program cleanly.
+            let mut cycles = 0;
+            while self.cpu.reset_phase == 0 && !self.cpu.instruction_boundary() && cycles < 1024 {
+                self.step_cycle();
+                cycles += 1;
+            }
+        }
+
         self.memory.ram[start..end].copy_from_slice(payload);
         let exec_bytes = exec_address.to_be_bytes();
         let load_bytes = load_address.to_be_bytes();
@@ -6203,6 +6217,34 @@ mod tests {
 
         assert_eq!(machine.pc(), 0x2800);
         assert_eq!(machine.stack_pointer(), DIRECT_PROGRAM_STACK_POINTER);
+    }
+
+    #[test]
+    fn binary_program_autorun_starts_on_an_instruction_boundary() {
+        // A host can load a program while the CPU is part-way through an
+        // instruction. Try each point inside one of the ROM's instructions
+        // (a zero-filled ROM runs NEG <$00, six cycles).
+        for into in 1..6 {
+            let rom = rom_with_reset_vector(0x8000);
+            let mut machine = DragonState::new(&rom);
+            for _ in 0..20 {
+                machine.step_instruction();
+            }
+            for _ in 0..into {
+                machine.step_cycle();
+            }
+            assert!(!machine.cpu.instruction_boundary(), "{into} cycles in");
+
+            machine
+                .load_binary_program(0x2800, &[0x86, 0xbf, 0x12], 0x2800, true)
+                .expect("program should fit in Dragon RAM");
+            machine.step_instruction();
+
+            // LDA #$BF runs as the program's first instruction; its opcode
+            // isn't taken as an operand of the interrupted instruction.
+            assert_eq!(machine.cpu.regs.a, 0xbf, "{into} cycles in");
+            assert_eq!(machine.pc(), 0x2802, "{into} cycles in");
+        }
     }
 
     #[test]
