@@ -60,6 +60,12 @@ const TYPED_COMMAND_BOOT_FRAME_BUDGET: u32 = 600;
 const TYPED_COMMAND_POST_BOOT_SETTLE_FRAMES: u32 = 1_000;
 const DIRECT_PROGRAM_BOOT_SETTLE_FRAMES: u64 = 30;
 const KEY_EDGE_FRAMES: u32 = 8;
+/// Frames the cassette motor must stay off before a load counts as stopped.
+///
+/// BASIC switches the motor off briefly while it reads a tape, so the first
+/// frame with the motor off can come before the load has finished. A command
+/// typed then is lost: Backgammon (Oasis, 1983) never ran its loader.
+const TAPE_LOAD_STOP_MOTOR_OFF_FRAMES: u32 = 50;
 // Completed-frame screenshots are taken on CPU bus-cycle boundaries; the SAM
 // can stretch a transition cycle to 25 master ticks.
 #[cfg(test)]
@@ -5286,9 +5292,15 @@ fn wait_for_tape_load_stop(
     session: &mut HeadlessSession<DragonRuntime, DragonSessionQueryProvider>,
     max_frames: u32,
 ) -> Result<TapeLoadStop, String> {
+    let mut motor_off_frames = 0;
     for _ in 0..=max_frames {
-        if !query_bool(session, "tape.motor_on")? {
-            return Ok(TapeLoadStop::MotorOff);
+        if query_bool(session, "tape.motor_on")? {
+            motor_off_frames = 0;
+        } else {
+            motor_off_frames += 1;
+            if motor_off_frames > TAPE_LOAD_STOP_MOTOR_OFF_FRAMES {
+                return Ok(TapeLoadStop::MotorOff);
+            }
         }
         if query_bool(session, "tape.finished")? {
             return Ok(TapeLoadStop::TapeFinished);
