@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.5](https://github.com/emu198x/dragon/compare/emu198x-machine-dragon-64-v0.53.4...emu198x-machine-dragon-64-v0.53.5) - 2026-12-18
+
+### Dependencies
+
+- updated the following local packages: emu198x-common-dragon
+
 ## [0.53.4](https://github.com/emu198x/dragon/compare/emu198x-machine-dragon-64-v0.53.3...emu198x-machine-dragon-64-v0.53.4) - 2026-12-10
 
 ### Changed
