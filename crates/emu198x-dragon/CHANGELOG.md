@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.66.1](https://github.com/emu198x/dragon/compare/emu198x-dragon-v0.66.0...emu198x-dragon-v0.66.1) - 2026-12-18
+
+### Fixed
+
+- judge joystick checks by what the screen shows while the stick is held
+- type the next command only after a tape load has finished
+
 ## [0.66.0](https://github.com/emu198x/dragon/releases/tag/emu198x-dragon-v0.66.0) - 2026-12-18
 
 ### Changed
