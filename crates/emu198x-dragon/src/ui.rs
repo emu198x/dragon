@@ -555,4 +555,340 @@ mod tests {
         assert_eq!(map_dragon_keys(KeyCode::F5), None);
         assert_eq!(map_dragon_keys(KeyCode::Tab), None);
     }
+
+    #[test]
+    fn every_mapped_host_key_names_a_dragon_key() {
+        use emu198x_machine_dragon_32::DragonKey;
+
+        let codes = [
+            KeyCode::Digit0,
+            KeyCode::Digit1,
+            KeyCode::Digit2,
+            KeyCode::Digit3,
+            KeyCode::Digit4,
+            KeyCode::Digit5,
+            KeyCode::Digit6,
+            KeyCode::Digit7,
+            KeyCode::Digit8,
+            KeyCode::Digit9,
+            KeyCode::Numpad0,
+            KeyCode::Numpad2,
+            KeyCode::Numpad3,
+            KeyCode::Numpad4,
+            KeyCode::Numpad5,
+            KeyCode::Numpad6,
+            KeyCode::Numpad7,
+            KeyCode::Numpad8,
+            KeyCode::Numpad9,
+            KeyCode::KeyA,
+            KeyCode::KeyB,
+            KeyCode::KeyC,
+            KeyCode::KeyD,
+            KeyCode::KeyE,
+            KeyCode::KeyF,
+            KeyCode::KeyG,
+            KeyCode::KeyH,
+            KeyCode::KeyI,
+            KeyCode::KeyJ,
+            KeyCode::KeyK,
+            KeyCode::KeyL,
+            KeyCode::KeyM,
+            KeyCode::KeyN,
+            KeyCode::KeyO,
+            KeyCode::KeyP,
+            KeyCode::KeyQ,
+            KeyCode::KeyR,
+            KeyCode::KeyS,
+            KeyCode::KeyT,
+            KeyCode::KeyU,
+            KeyCode::KeyV,
+            KeyCode::KeyW,
+            KeyCode::KeyX,
+            KeyCode::KeyY,
+            KeyCode::KeyZ,
+            KeyCode::ArrowUp,
+            KeyCode::ArrowDown,
+            KeyCode::ArrowRight,
+            KeyCode::Space,
+            KeyCode::NumpadClear,
+            KeyCode::NumpadBackspace,
+            KeyCode::ShiftRight,
+            KeyCode::Comma,
+            KeyCode::NumpadComma,
+            KeyCode::Minus,
+            KeyCode::NumpadSubtract,
+            KeyCode::Period,
+            KeyCode::NumpadDecimal,
+            KeyCode::Slash,
+            KeyCode::NumpadDivide,
+        ];
+        let mut labels = std::collections::BTreeSet::new();
+        for code in codes {
+            let names = map_dragon_keys(code).unwrap_or_else(|| panic!("{code:?} is mapped"));
+            for name in names {
+                assert!(
+                    DragonKey::from_label(name).is_some(),
+                    "{code:?} maps to {name}, which the Dragon matrix does not know"
+                );
+                labels.insert(*name);
+            }
+        }
+        // Every letter and digit has its own key.
+        assert!(labels.len() >= 36 + 4, "{labels:?}");
+    }
+
+    // ---- Runtime construction on synthetic firmware --------------------
+
+    /// A scratch directory holding the synthetic prompt firmware, which
+    /// shows `OK` and turns the cassette motor on while a key is held.
+    struct Scratch(std::path::PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir()
+                .join(format!("emu198x-dragon-ui-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("scratch directory");
+            let rom = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../test-data/synthetic-firmware/dragon-32-prompt.rom");
+            std::fs::copy(rom, dir.join("prompt.rom")).expect("prompt firmware");
+            Self(dir)
+        }
+
+        fn write(&self, name: &str, bytes: &[u8]) -> std::path::PathBuf {
+            let path = self.0.join(name);
+            std::fs::write(&path, bytes).expect("scratch file");
+            path
+        }
+
+        fn cli(&self) -> Dragon {
+            Dragon {
+                rom: Some(self.0.join("prompt.rom")),
+                ..Dragon::default()
+            }
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn cas(file_type: u8) -> Vec<u8> {
+        use format198x_dragon_data_dragon_cas::{CasBlock, encode_cas};
+        let mut header = b"GAME    ".to_vec();
+        header.extend_from_slice(&[file_type, 0, 0, 0, 0, 0, 0]);
+        encode_cas(&[
+            CasBlock::new(0x00, header, 16),
+            CasBlock::new(0x01, vec![0x80; 8], 16),
+            CasBlock::new(0xFF, Vec::new(), 0),
+        ])
+        .expect("CAS encodes")
+    }
+
+    fn error_text(result: Result<DragonRuntime, AppError>) -> String {
+        match result {
+            Ok(_) => panic!("expected an error"),
+            Err(err) => err.to_string(),
+        }
+    }
+
+    #[test]
+    fn autoload_types_cload_plays_the_tape_and_types_run() {
+        let scratch = Scratch::new("autoload");
+        let cli = Dragon {
+            tape: Some(scratch.write("game.cas", &cas(0x00))),
+            autoload: true,
+            ..scratch.cli()
+        };
+
+        let runtime = build_runtime(&cli).expect("autoload completes");
+
+        let summary = runtime.tape_summary().expect("tape mounted");
+        assert_eq!(summary.header_name.as_deref(), Some("GAME"));
+        assert_eq!(summary.header_file_type, Some("basic"));
+        // The typed keys started the motor, and the tape played through.
+        assert!(runtime.machine().cassette_motor_on());
+        assert!(runtime.machine().cassette_finished());
+        assert_ne!(
+            runtime.machine().ram()[0x05FF],
+            0x60,
+            "keys reached the ROM"
+        );
+    }
+
+    #[test]
+    fn build_runtime_mounts_cartridge_program_and_snapshot() {
+        use format198x_dragon_data_dragon_pak::{
+            PcDragonRegisters, PcDragonSnapshot, encode_pcdragon_snapshot,
+        };
+        let scratch = Scratch::new("media");
+        let mut program = vec![0x55, 0x02, 0x28, 0x00, 0x00, 0x02, 0x28, 0x00, 0xAA];
+        program.extend_from_slice(&[0x20, 0xFE]);
+        let snapshot = encode_pcdragon_snapshot(&PcDragonSnapshot {
+            ram: vec![0x20, 0xFE].into_boxed_slice(),
+            load_address: 0x3000,
+            registers: PcDragonRegisters {
+                pc: 0x3000,
+                x: 0,
+                y: 0,
+                u: 0,
+                s: 0x7F00,
+                dp: 0,
+                b: 0,
+                a: 0,
+                cc: 0x50,
+            },
+            peripherals: None,
+            display_base: None,
+        })
+        .expect("snapshot encodes");
+        let cli = Dragon {
+            cart: Some(scratch.write("cart.rom", &[0x5A; 0x2000])),
+            bin: Some(scratch.write("loop.bin", &program)),
+            snapshot: Some(scratch.write("loop.pak", &snapshot)),
+            ..scratch.cli()
+        };
+
+        let runtime = build_runtime(&cli).expect("media mounts");
+
+        let summary = runtime.program_summary().expect("program mounted");
+        assert_eq!(summary.load_address, 0x2800);
+        assert_eq!(summary.exec_address, 0x2800);
+        assert_eq!(summary.len, 2);
+        assert_eq!(&runtime.machine().ram()[0x3000..0x3002], &[0x20, 0xFE]);
+        assert!(runtime.tape_summary().is_none());
+    }
+
+    #[test]
+    fn build_runtime_explains_what_it_cannot_load() {
+        let scratch = Scratch::new("errors");
+        let missing = scratch.0.join("missing");
+
+        let err = error_text(build_runtime(&Dragon {
+            autoload: true,
+            ..scratch.cli()
+        }));
+        assert_eq!(err, "--autoload requires --tape PATH");
+
+        let err = error_text(build_runtime(&Dragon {
+            tape: Some(scratch.write("data.cas", &cas(0x01))),
+            autoload: true,
+            ..scratch.cli()
+        }));
+        assert_eq!(err, "--autoload does not support Dragon CAS file type data");
+
+        let headerless = format198x_dragon_data_dragon_cas::encode_cas(&[
+            format198x_dragon_data_dragon_cas::CasBlock::new(0x01, vec![1, 2, 3], 16),
+        ])
+        .expect("CAS encodes");
+        let err = error_text(build_runtime(&Dragon {
+            tape: Some(scratch.write("headerless.cas", &headerless)),
+            autoload: true,
+            ..scratch.cli()
+        }));
+        assert_eq!(err, "--autoload requires a Dragon CAS namefile header");
+
+        for (cli, expected) in [
+            (
+                Dragon {
+                    tape: Some(missing.with_extension("cas")),
+                    ..scratch.cli()
+                },
+                "failed to load Dragon tape",
+            ),
+            (
+                Dragon {
+                    cart: Some(missing.with_extension("rom")),
+                    ..scratch.cli()
+                },
+                "failed to load Dragon cartridge",
+            ),
+            (
+                Dragon {
+                    bin: Some(missing.with_extension("bin")),
+                    ..scratch.cli()
+                },
+                "failed to load Dragon binary program",
+            ),
+            (
+                Dragon {
+                    snapshot: Some(missing.with_extension("pak")),
+                    ..scratch.cli()
+                },
+                "failed to load Dragon snapshot",
+            ),
+            (
+                Dragon {
+                    rom: Some(missing.with_extension("rom")),
+                    ..Dragon::default()
+                },
+                "missing",
+            ),
+        ] {
+            let err = error_text(build_runtime(&cli));
+            assert!(err.contains(expected), "{err}");
+        }
+
+        let err = error_text(build_runtime(&Dragon {
+            cart: Some(scratch.write("empty.rom", &[])),
+            ..scratch.cli()
+        }));
+        assert!(err.contains("cartridge-1"), "{err}");
+    }
+
+    #[test]
+    fn the_system_describes_the_dragon_window() {
+        let scratch = Scratch::new("system");
+        let cli = scratch.cli();
+        let runtime = cli.build_ui_runtime().expect("runtime builds");
+        let mut system = cli.ui_system();
+
+        assert_eq!(system.window_title(), "Emu198x Dragon 32 (PAL)");
+        assert_eq!(system.default_scale(), 2);
+        assert_eq!(system.default_video(), VideoFilter::Crt);
+        assert_eq!(
+            system.framebuffer_size(&runtime),
+            (
+                VDG_PAL_OVERSCAN_FRAMEBUFFER_WIDTH as u32,
+                VDG_PAL_OVERSCAN_FRAMEBUFFER_HEIGHT as u32
+            )
+        );
+        assert_eq!(system.frame_ticks(&runtime), runtime.native_frame_ticks());
+        assert_eq!(system.frame_duration(&runtime), Duration::from_millis(20));
+        assert_eq!(system.input_slices_per_frame(), 4);
+        assert_eq!(
+            system.button_map().event(HostControl::East, true),
+            Some(InputEvent::Button {
+                port: 1,
+                name: "fire".into(),
+                pressed: true,
+            })
+        );
+        assert_eq!(
+            system.axis_map().event(HostAxis::LeftStickX, 1.0),
+            Some(InputEvent::Axis {
+                port: 1,
+                name: "x".into(),
+                value: i16::MAX,
+            })
+        );
+        assert_eq!(system.map_keys(KeyCode::KeyA), Some(&["a"][..]));
+        assert!(!system.tape_playing(&runtime), "the motor starts off");
+        let variants: Vec<_> = system
+            .variants()
+            .into_iter()
+            .map(|variant| variant.id.to_string())
+            .collect();
+        assert_eq!(variants, ["dragon32", "dragon64"]);
+        assert_eq!(system.current_variant().as_deref(), Some("dragon32"));
+
+        let mut runtime = runtime;
+        let err = system
+            .switch_variant(&mut runtime, "trs-80")
+            .expect_err("unknown variant");
+        assert!(matches!(err, MachineError::UnsupportedOperation { .. }));
+        assert_eq!(system.current_variant().as_deref(), Some("dragon32"));
+    }
 }
