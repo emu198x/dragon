@@ -26,7 +26,9 @@ jobs:
       coverage-floor: 80
       # emu198x-shell's audio and gamepad backends.
       linux-packages: pkg-config libasound2-dev libudev-dev
-      # The synthetic firmware images the boot tests read: the Dragon 32 firmware and control images.
+      # The synthetic firmware images the tests read: the Dragon 32 firmware and
+      # control images the boot tests use, and the prompt image the harness
+      # tests use.
       # A stale committed image would keep every test passing against the
       # wrong program. The script needs only Python, but the workflow
       # requires the asm198x pin all the same.

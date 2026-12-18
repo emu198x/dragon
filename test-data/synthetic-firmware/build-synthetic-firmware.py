@@ -19,8 +19,9 @@ should be worded differently wherever they are reported.
 
 ## The Dragon 32 images
 
-A firmware image that fills the display, and a control image that spins
-immediately without touching any hardware.
+A firmware image that fills the display, a control image that spins
+immediately without touching any hardware, and a prompt image that stands in
+for BASIC as far as the headless harness looks.
 
 `--check` rebuilds the images and compares them with the committed files
 instead of writing, for CI.
@@ -73,10 +74,65 @@ def dragon_32_control() -> bytes:
     return bytes(rom)
 
 
+def dragon_32_prompt() -> bytes:
+    """Dragon 32, 16 KiB ROM at `$8000`: a stand-in for BASIC's prompt.
+
+    The runtime decides the machine has booted when a text row reads `OK`,
+    and the harness types its commands at that prompt. This image selects
+    the `$0400` text screen (SAM F1) and alphanumeric mode (PIA1 port B),
+    clears the screen, prints `OK` on the top row, then scans the keyboard
+    with every column driven low. While any key is held it turns the
+    cassette motor on (PIA1 CA2) and increments the bottom-right cell,
+    `$05FF`, so a test can see that typed input reached the machine and
+    that a tape plays. The joystick fire buttons share the row inputs, so
+    they count as keys too.
+    """
+    code = bytes([
+        0x1A, 0x50,              # orcc #$50     mask interrupts
+        0xB7, 0xFF, 0xC9,        # sta $FFC9     SAM F1: text screen at $0400
+        0x7F, 0xFF, 0x23,        # clr $FF23     PIA1 CRB: select DDRB
+        0x86, 0xF8,              # lda #$F8
+        0xB7, 0xFF, 0x22,        # sta $FF22     VDG mode lines are outputs
+        0x86, 0x04,              # lda #$04
+        0xB7, 0xFF, 0x23,        # sta $FF23     select port B
+        0x7F, 0xFF, 0x22,        # clr $FF22     alphanumeric mode
+        0x7F, 0xFF, 0x03,        # clr $FF03     PIA0 CRB: select DDRB
+        0x86, 0xFF,              # lda #$FF
+        0xB7, 0xFF, 0x02,        # sta $FF02     keyboard columns are outputs
+        0x86, 0x04,              # lda #$04
+        0xB7, 0xFF, 0x03,        # sta $FF03     select port B
+        0x7F, 0xFF, 0x02,        # clr $FF02     drive every column low
+        0x86, 0x04,              # lda #$04
+        0xB7, 0xFF, 0x01,        # sta $FF01     PIA0 CRA: select port A
+        0x86, 0x34,              # lda #$34
+        0xB7, 0xFF, 0x21,        # sta $FF21     PIA1 CRA: cassette motor off
+        0x8E, 0x04, 0x00,        # ldx #$0400
+        0x86, 0x60,              # lda #$60      a space
+        0xA7, 0x80,              # clear: sta ,x+
+        0x8C, 0x06, 0x00,        #       cmpx #$0600
+        0x26, 0xF9,              #       bne clear
+        0xCC, 0x0F, 0x0B,        # ldd #"OK"     VDG codes for O and K
+        0xFD, 0x04, 0x00,        # std $0400
+        0xB6, 0xFF, 0x00,        # scan: lda $FF00   keyboard rows
+        0x84, 0x7F,              #       anda #$7F   drop the comparator
+        0x81, 0x7F,              #       cmpa #$7F
+        0x27, 0xF7,              #       beq scan    no key held
+        0x86, 0x3C,              # lda #$3C
+        0xB7, 0xFF, 0x21,        # sta $FF21     cassette motor on
+        0x7C, 0x05, 0xFF,        # inc $05FF
+        0x20, 0xED,              # bra scan
+    ])
+    rom = bytearray(b"\xFF" * 0x4000)
+    rom[:len(code)] = code
+    rom[0x3FFE:0x4000] = bytes([0x80, 0x00])
+    return bytes(rom)
+
+
 # name -> builder.
 IMAGES = {
     "dragon-32.rom": dragon_32,
     "dragon-32-control.rom": dragon_32_control,
+    "dragon-32-prompt.rom": dragon_32_prompt,
 }
 
 
