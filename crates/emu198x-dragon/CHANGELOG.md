@@ -7,5 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.66.0](https://github.com/emu198x/dragon/releases/tag/emu198x-dragon-v0.66.0) - 2026-12-18
+
+### Changed
+
+- The Dragon emulator now has its own releases, so a Dragon fix no longer waits
+  for a release of all of Emu198x. `brew install emu198x/tap/emu198x-dragon`
+  still installs it.
+
+### Fixed
+
+- A machine-code program loaded to run at once starts at its first
+  instruction. If the CPU was part-way through an instruction when the program
+  loaded, that instruction read the program's first byte as its own, and the
+  program started a byte late.
+
 Versions up to 0.65 were released with the rest of Emu198x. Their changes are in
 [its changelog](https://github.com/emu198x/emu198x/blob/main/CHANGELOG.md).

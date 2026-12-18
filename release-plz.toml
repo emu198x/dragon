@@ -48,6 +48,3 @@ changelog_include = [
 ]
 publish = false
 git_release_enable = false
-# Off until its first release from here: release-plz tags any version it finds
-# no tag for, so merging this with it on would release at once.
-release = false
