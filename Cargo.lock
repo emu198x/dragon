@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-dragon"
-version = "0.66.0"
+version = "0.66.1"
 dependencies = [
  "emu198x-app-icon",
  "emu198x-machine-dragon-32",
