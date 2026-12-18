@@ -79,3 +79,145 @@ fn decode_window(window: &[CassetteDacRun]) -> Result<Vec<u8>, String> {
     }
     Ok(bytes)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use format198x_dragon_data_dragon_cas::{CasBlock, parse_cas};
+
+    const LOW: u8 = 0x00;
+    const HIGH: u8 = 0xFC;
+    /// The stock ROM's high half-cycles, in SAM master ticks.
+    const ONE_TICKS: u64 = 3_312;
+    const ZERO_TICKS: u64 = 6_336;
+
+    /// The DAC runs the stock ROM would write for `bytes`, LSB first: each
+    /// bit is a low half then a high half whose length gives the bit.
+    fn waveform(bytes: &[u8]) -> Vec<CassetteDacRun> {
+        let mut runs = Vec::new();
+        for byte in bytes {
+            for bit in 0..8 {
+                runs.push(CassetteDacRun {
+                    level: LOW,
+                    ticks: 3_000,
+                });
+                runs.push(CassetteDacRun {
+                    level: HIGH,
+                    ticks: if byte >> bit & 1 == 1 {
+                        ONE_TICKS
+                    } else {
+                        ZERO_TICKS
+                    },
+                });
+            }
+        }
+        runs.push(CassetteDacRun {
+            level: LOW,
+            ticks: 3_000,
+        });
+        runs
+    }
+
+    fn recording(
+        active: &[CassetteDacRun],
+        completed: &[Vec<CassetteDacRun>],
+    ) -> CassetteRecording {
+        serde_json::from_value(serde_json::json!({
+            "active": active,
+            "completed": completed,
+        }))
+        .expect("recording")
+    }
+
+    fn header() -> CasBlock {
+        let mut name = b"GAME    ".to_vec();
+        name.extend_from_slice(&[0x02, 0, 0, 0x30, 0x00, 0x30, 0x00]);
+        CasBlock::new(0x00, name, 4)
+    }
+
+    fn data() -> CasBlock {
+        CasBlock::new(0x01, vec![0xA5, 0x5A, 0x00, 0xFF], 4)
+    }
+
+    fn end_of_file() -> CasBlock {
+        CasBlock::new(0xFF, Vec::new(), 4)
+    }
+
+    fn signal(blocks: &[CasBlock]) -> Vec<CassetteDacRun> {
+        waveform(&encode_cas(blocks).expect("CAS encodes"))
+    }
+
+    #[test]
+    fn a_recorded_file_exports_as_the_blocks_that_were_written() {
+        // The header in its own motor window, as CSAVE writes it.
+        let recording = recording(
+            &[],
+            &[signal(&[header()]), signal(&[data(), end_of_file()])],
+        );
+
+        let exported = export_cas(&recording).expect("exports");
+
+        let image = parse_cas(&exported).expect("exported CAS parses");
+        let kinds: Vec<_> = image.blocks.iter().map(|block| block.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                CasBlockKind::Header,
+                CasBlockKind::Data,
+                CasBlockKind::EndOfFile
+            ]
+        );
+        assert_eq!(image.first_header().map(|h| h.name.as_str()), Some("GAME"));
+        assert_eq!(image.blocks[1].data, data().data);
+        assert!(image.checksums_valid());
+    }
+
+    #[test]
+    fn an_unfinished_or_unframed_recording_does_not_export() {
+        let complete = signal(&[header(), data(), end_of_file()]);
+        let bad_checksum = {
+            let mut block = data();
+            block.checksum ^= 0xFF;
+            signal(&[header(), block, end_of_file()])
+        };
+        let mut long_pulse = complete.clone();
+        long_pulse[1].ticks = 20_000;
+        let mut partial = complete.clone();
+        partial.extend_from_slice(&waveform(&[0x3C])[..6]);
+
+        for (recording, expected) in [
+            (
+                recording(&complete[..2], std::slice::from_ref(&complete)),
+                "cassette recording is still active",
+            ),
+            (recording(&[], &[]), "no complete cassette recording"),
+            (
+                recording(&[], &[signal(&[header()])]),
+                "no complete cassette recording",
+            ),
+            (
+                recording(&[], &[signal(&[data()])]),
+                "cassette recording has an unexpected CAS block",
+            ),
+            (
+                recording(&[], &[bad_checksum]),
+                "recorded CAS block has an invalid checksum",
+            ),
+            (
+                recording(&[], &[long_pulse]),
+                "unsupported high pulse of 20000 master ticks at byte 0 bit 0",
+            ),
+            (
+                recording(&[], &[partial]),
+                "cassette signal ends in a partial byte",
+            ),
+            (
+                recording(&[], &[waveform(&[LEADER_BYTE; 4])]),
+                "cassette signal does not contain a CAS block",
+            ),
+        ] {
+            let err = export_cas(&recording).expect_err("refused");
+            assert!(err.contains(expected), "{err}");
+        }
+    }
+}
