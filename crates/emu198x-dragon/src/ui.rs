@@ -439,10 +439,19 @@ fn wait_for_tape_load_stop(
     session: &mut HeadlessSession<DragonRuntime, DragonSessionQueryProvider>,
     max_frames: u32,
 ) -> Result<(), AppError> {
+    let mut motor_off_frames = 0;
     for _ in 0..=max_frames {
         let machine = session.machine().machine();
-        if !machine.cassette_motor_on() || machine.cassette_finished() {
+        if machine.cassette_finished() {
             return Ok(());
+        }
+        if machine.cassette_motor_on() {
+            motor_off_frames = 0;
+        } else {
+            motor_off_frames += 1;
+            if motor_off_frames > crate::script::TAPE_LOAD_STOP_MOTOR_OFF_FRAMES {
+                return Ok(());
+            }
         }
         session.run_frames(1)?;
     }
