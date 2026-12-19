@@ -65,7 +65,7 @@ const KEY_EDGE_FRAMES: u32 = 8;
 /// BASIC switches the motor off briefly while it reads a tape, so the first
 /// frame with the motor off can come before the load has finished. A command
 /// typed then is lost: Backgammon (Oasis, 1983) never ran its loader.
-const TAPE_LOAD_STOP_MOTOR_OFF_FRAMES: u32 = 50;
+pub(crate) const TAPE_LOAD_STOP_MOTOR_OFF_FRAMES: u32 = 50;
 // Completed-frame screenshots are taken on CPU bus-cycle boundaries; the SAM
 // can stretch a transition cycle to 25 master ticks.
 #[cfg(test)]
