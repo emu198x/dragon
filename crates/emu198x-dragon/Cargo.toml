@@ -7,7 +7,7 @@ edition.workspace = true
 # release.yml, which builds the downloads and the Homebrew formula. Its
 # versions carry on from the suite's, whose releases it shipped in until
 # 0.65.0, so Homebrew always sees an upgrade.
-version = "0.66.1"
+version = "0.66.2"
 publish = false
 license.workspace = true
 repository.workspace = true
