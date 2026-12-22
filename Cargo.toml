@@ -15,7 +15,7 @@ homepage = "https://emu198x.github.io/"
 repository = "https://github.com/emu198x/dragon"
 
 [workspace.dependencies]
-emu198x-shell = "0.44.8"
+emu198x-shell = "0.44.14"
 png = "0.18"
 postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }

@@ -948,6 +948,10 @@ impl emu198x_shell::FamilyRuntime for DragonRuntime {
     fn firmware_sources(model: Model) -> Vec<emu198x_shell::FirmwareSource> {
         model.firmware_sources()
     }
+    fn known_firmware(model: Model) -> &'static [emu198x_shell::KnownFirmware] {
+        crate::known_firmware::known_firmware(model)
+    }
+
     fn rom_convention() -> emu198x_shell::RomConvention {
         emu198x_shell::RomConvention {
             env_var: Some("EMU198X_DRAGON_ROM_DIR"),
