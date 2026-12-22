@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.66.3](https://github.com/emu198x/dragon/compare/emu198x-dragon-v0.66.2...emu198x-dragon-v0.66.3) - 2026-12-22
+
+### Added
+
+- recognise the Dragon's ROMs by checksum
+
 ## [0.66.2](https://github.com/emu198x/dragon/compare/emu198x-dragon-v0.66.1...emu198x-dragon-v0.66.2) - 2026-12-19
 
 ### Fixed
