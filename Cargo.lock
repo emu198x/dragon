@@ -640,9 +640,9 @@ dependencies = [
 
 [[package]]
 name = "emu198x-native-video"
-version = "0.48.3"
+version = "0.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6bc3059ebd9162d12c5147c201696d138e229e717dd7a5cf51acb22de2ada87c"
+checksum = "50ea94d9b3cc708d5bd5ae31a441c7d3cd9b7de9d1bc4b0abdeaae9c381a385d"
 dependencies = [
  "bytemuck",
  "emu198x-shell",
@@ -681,9 +681,9 @@ dependencies = [
 
 [[package]]
 name = "emu198x-shell"
-version = "0.44.14"
+version = "0.45.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b885c9680992984fc5ff90e5c190c3ad93e34df7d0dd3ec38ed703896e14426b"
+checksum = "6f838c0895597b474e4da20e6d533036b6dbcca9c7b582e7740f2f4795a86a8b"
 dependencies = [
  "cpal",
  "debug198x",
@@ -705,9 +705,9 @@ checksum = "8be2a90561f36e0c51a746cab7e29b25480ac84e8e22101cfa9ff7c8474f533f"
 
 [[package]]
 name = "emu198x-ui"
-version = "0.47.3"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "890f9be3525bdf724e82a63ad1b2a842cf64f40508a7ebee74a1bc2c6f52f60c"
+checksum = "bb75dbb8eeb5aa6880dc0520c71464afa4f0e5babcbcc374c47e7bf0f77551a8"
 dependencies = [
  "emu198x-native-video",
  "emu198x-pointer",
