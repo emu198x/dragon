@@ -17,7 +17,8 @@ Or take an archive for macOS, Linux or Windows from the
 
 You supply the Dragon's own ROMs. Put them in `~/.emu198x/roms/dragon/` as
 `dragon32.rom`, and for the Dragon 64 `dragon64-compat.rom` and `dragon64.rom`.
-Then:
+MAME's `dragon32` and `dragon64` sets work too, as zips or loose files under any
+name: known ROMs are recognised by checksum. Then:
 
 ```sh
 emu198x-dragon --model dragon64 --tape game.cas --autoload

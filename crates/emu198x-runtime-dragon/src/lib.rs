@@ -7,6 +7,7 @@
 //! the current MC6847 framebuffer as RGBA8888.
 
 mod cassette_recording;
+mod known_firmware;
 mod machine;
 mod media_serde;
 pub use machine::DragonMachine;
