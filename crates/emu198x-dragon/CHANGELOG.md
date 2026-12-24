@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.1](https://github.com/emu198x/dragon/compare/emu198x-dragon-v0.67.0...emu198x-dragon-v0.67.1) - 2026-12-24
+
+### Added
+
+- [**breaking**] end support for Intel Macs
+
 ## [0.67.0](https://github.com/emu198x/dragon/compare/emu198x-dragon-v0.66.3...emu198x-dragon-v0.67.0) - 2026-12-22
 
 ### Added
