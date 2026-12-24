@@ -540,7 +540,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-common-dragon"
-version = "0.54.2"
+version = "0.55.0"
 dependencies = [
  "emu198x-mos-acia-6551",
  "emu198x-motorola-6809",
@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-dragon"
-version = "0.67.0"
+version = "0.67.1"
 dependencies = [
  "emu198x-app-icon",
  "emu198x-machine-dragon-32",
@@ -577,7 +577,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-dragon-32"
-version = "0.53.6"
+version = "0.54.0"
 dependencies = [
  "emu198x-common-dragon",
  "emu198x-motorola-vdg-6847",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-dragon-64"
-version = "0.53.6"
+version = "0.54.0"
 dependencies = [
  "emu198x-common-dragon",
  "emu198x-motorola-vdg-6847",
@@ -661,7 +661,7 @@ checksum = "4520519a47514c68e72d9115169c32f83561d2ae8f0e65f223e3a8cabbef2220"
 
 [[package]]
 name = "emu198x-runtime-dragon"
-version = "0.55.0"
+version = "0.56.0"
 dependencies = [
  "emu198x-common-dragon",
  "emu198x-machine-dragon-32",
