@@ -3,7 +3,7 @@ name: Release
 # Builds, signs and publishes the emulator, through the workflow every 198x
 # repository that ships a program shares (stevehill1981/198x-workflows).
 on:
-  # Every PR runs the cheap plan. Each merge to main builds and tests all five
+  # Every PR runs the cheap plan. Each merge to main builds and tests all four
   # packages without publishing them; to do that for a PR branch first, run
   # `gh workflow run release.yml --ref <branch>`.
   pull_request:
@@ -33,6 +33,8 @@ jobs:
       homebrew-tap-repository: emu198x/homebrew-tap
       package-prefix: emu198x-
       require-release-secrets: true
+      # Homebrew sends an Intel Mac to this version, the last built for one.
+      last-intel-mac-version: 0.67.0
       gtk-window-version: 0.61.0
       # The release notes link to the site's downloads page in place of
       # cargo-dist's install sections.

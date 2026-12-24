@@ -47,7 +47,7 @@ ci = "github"
 installers = ["homebrew"]
 tap = "emu198x/homebrew-tap"
 publish-jobs = ["homebrew"]
-targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
+targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 pr-run-mode = "upload"
 unix-archive = ".tar.gz"
 # The icon, for a Linux desktop entry to point at, and the Linux GTK window,
@@ -67,12 +67,6 @@ libasound2-dev = { version = "*", stage = ["build"] }
 libgtk-4-dev = { version = "*", stage = ["build"] }
 libudev-dev = { version = "*", stage = ["build"] }
 pkg-config = { version = "*", stage = ["build"] }
-
-# GitHub's Apple Silicon Macs are scarce enough to hold up a release, and an
-# Intel Mac builds for both.
-[workspace.metadata.dist.github-custom-runners.aarch64-apple-darwin]
-runner = "macos-15-intel"
-host = "x86_64-apple-darwin"
 
 [workspace.metadata.dist.github-custom-runners.aarch64-unknown-linux-gnu]
 runner = "ubuntu-22.04-arm"
