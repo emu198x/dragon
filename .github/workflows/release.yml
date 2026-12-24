@@ -36,6 +36,7 @@ jobs:
       # Homebrew sends an Intel Mac to this version, the last built for one.
       last-intel-mac-version: 0.67.0
       gtk-window-version: 0.61.0
+      third-party-notices: true
       # The release notes link to the site's downloads page in place of
       # cargo-dist's install sections.
       downloads-url: https://emu198x.github.io/downloads/
