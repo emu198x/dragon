@@ -15,6 +15,10 @@ brew install emu198x/tap/emu198x-dragon
 Or take an archive for macOS, Linux or Windows from the
 [downloads page](https://emu198x.github.io/downloads/).
 
+The Mac version is for Apple silicon, and is supported on macOS 15 and later.
+The last version for Intel Macs is
+[0.67.0](https://github.com/emu198x/dragon/releases/tag/emu198x-dragon-v0.67.0).
+
 You supply the Dragon's own ROMs. Put them in `~/.emu198x/roms/dragon/` as
 `dragon32.rom`, and for the Dragon 64 `dragon64-compat.rom` and `dragon64.rom`.
 MAME's `dragon32` and `dragon64` sets work too, as zips or loose files under any
