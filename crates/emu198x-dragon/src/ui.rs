@@ -143,7 +143,7 @@ impl UiSystem for DragonSystem {
     type Runtime = DragonRuntime;
 
     fn window_title(&self) -> String {
-        format!("Emu198x {}", self.current.display_name())
+        format!("Emu198x | {}", self.current.display_name())
     }
 
     fn default_scale(&self) -> u32 {
@@ -854,7 +854,7 @@ mod tests {
         let runtime = cli.build_ui_runtime().expect("runtime builds");
         let mut system = cli.ui_system();
 
-        assert_eq!(system.window_title(), "Emu198x Dragon 32 (PAL)");
+        assert_eq!(system.window_title(), "Emu198x | Dragon 32 (PAL)");
         assert_eq!(system.default_scale(), 2);
         assert_eq!(system.default_video(), VideoFilter::Crt);
         assert_eq!(
