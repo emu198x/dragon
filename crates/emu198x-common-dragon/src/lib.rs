@@ -3481,6 +3481,14 @@ impl DragonState {
                 self.step_cycle();
                 cycles += 1;
             }
+            // Opcodes 14, 15 and CD never finish. Only a reset stops them.
+            if self.cpu.reset_phase == 0 && !self.cpu.instruction_boundary() {
+                let registers = self.cpu.regs.clone();
+                let total_cycles = self.cpu.total_cycles;
+                self.cpu.reset();
+                self.cpu.regs = registers;
+                self.cpu.total_cycles = total_cycles;
+            }
         }
 
         self.memory.ram[start..end].copy_from_slice(payload);
@@ -6248,6 +6256,25 @@ mod tests {
             // isn't taken as an operand of the interrupted instruction.
             assert_eq!(machine.cpu.regs.a, 0xbf, "{into} cycles in");
             assert_eq!(machine.pc(), 0x2802, "{into} cycles in");
+        }
+    }
+
+    #[test]
+    fn binary_program_autorun_starts_when_an_opcode_has_hung_the_cpu() {
+        for opcode in [0x14, 0x15, 0xCD] {
+            let mut rom = rom_with_reset_vector(0x8000);
+            rom[0x0000] = opcode;
+            let mut machine = DragonState::new(&rom);
+            let _ = machine.run_cycles(64, 0);
+            assert!(!machine.cpu.instruction_boundary(), "{opcode:02X} hangs");
+
+            machine
+                .load_binary_program(0x2800, &[0x86, 0xbf, 0x12], 0x2800, true)
+                .expect("program should fit in Dragon RAM");
+            machine.step_instruction();
+
+            assert_eq!(machine.cpu.regs.a, 0xbf, "after {opcode:02X}");
+            assert_eq!(machine.pc(), 0x2802, "after {opcode:02X}");
         }
     }
 
