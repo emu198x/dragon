@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.4](https://github.com/emu198x/dragon/compare/emu198x-dragon-v0.67.3...emu198x-dragon-v0.67.4) - 2027-01-01
+
+### Fixed
+
+- ignore the SAM's page bit on a 32K Dragon
+
 ## [0.67.3](https://github.com/emu198x/dragon/compare/emu198x-dragon-v0.67.2...emu198x-dragon-v0.67.3) - 2027-01-01
 
 ### Fixed

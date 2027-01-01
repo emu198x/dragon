@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.2](https://github.com/emu198x/dragon/compare/emu198x-machine-dragon-32-v0.54.1...emu198x-machine-dragon-32-v0.54.2) - 2027-01-01
+
+### Fixed
+
+- ignore the SAM's page bit on a 32K Dragon
+
 ## [0.54.1](https://github.com/emu198x/dragon/compare/emu198x-machine-dragon-32-v0.54.0...emu198x-machine-dragon-32-v0.54.1) - 2027-01-01
 
 ### Dependencies
