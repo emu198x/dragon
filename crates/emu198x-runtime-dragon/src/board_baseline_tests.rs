@@ -217,6 +217,36 @@ fn original_version_2_boards_continue_identically() {
     );
 }
 
+#[test]
+fn saves_from_before_the_cpu_timing_fix_still_load_and_continue() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data/dragon/board-split-v2");
+    for (model, id) in [
+        (Model::Dragon32Pal, "dragon32"),
+        (Model::Dragon64Pal, "dragon64"),
+        (Model::Dragon64Pal, "dragon64-native"),
+    ] {
+        let saved = original(&format!("before-cpu-bus-timing/{id}"));
+        let mut r = DragonRuntime::blank(model);
+        r.restore(&saved).expect("version-2 save");
+        assert!(legacy_snapshot(&r) == saved, "{id} loads whole");
+        let (_, frames, _) = continued(&mut r);
+        let expected = std::fs::read(root.join(format!("{id}.frames"))).expect("frames");
+        assert!(frames == expected, "{id} frames");
+
+        // The version this emulator wrote until then: 3, with a recording.
+        let recorded = postcard::to_allocvec(&(
+            r.snapshot_payload(RECORDING_SNAPSHOT_VERSION),
+            r.machine.cassette_recording(),
+        ))
+        .expect("version-3 save");
+        let mut later = DragonRuntime::blank(model);
+        later.restore(&recorded).expect("version-3 save");
+        let written = later.snapshot().expect("save");
+        assert_eq!(u32::from(written[0]), CPU_TIMING_SNAPSHOT_VERSION);
+        assert!(written[1..] == recorded[1..], "{id} same layout");
+    }
+}
+
 fn original(id: &str) -> Vec<u8> {
     std::fs::read(
         Path::new(env!("CARGO_MANIFEST_DIR"))

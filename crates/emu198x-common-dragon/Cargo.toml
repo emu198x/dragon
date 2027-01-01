@@ -14,7 +14,7 @@ readme = "../../README.md"
 [dependencies]
 format198x-dragon-data-dragon-disk = "0.2.0"
 emu198x-mos-acia-6551 = "0.1.0"
-emu198x-motorola-6809 = "0.1.0"
+emu198x-motorola-6809 = "0.1.2"
 emu198x-motorola-pia-6821 = "0.1.0"
 emu198x-motorola-sam-6883 = "0.1.0"
 emu198x-motorola-vdg-6847 = "0.1.0"

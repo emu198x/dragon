@@ -1169,7 +1169,7 @@ fn mcp_state_survives_a_save_and_restore() {
 /// Firmware whose first opcode is illegal, which halts the MC6809.
 fn halting_rom() -> Vec<u8> {
     let mut rom = vec![0xFF; ROM_SIZE];
-    rom[0] = 0x01;
+    rom[..2].copy_from_slice(&[0x10, 0x8D]);
     rom[ROM_SIZE - 2..].copy_from_slice(&[0x80, 0x00]);
     rom
 }
@@ -1184,7 +1184,7 @@ fn a_halted_cpu_is_reported_by_every_lane() {
 
     let stdout = fixture.ok(&["--rom", &fixture.arg("halt.rom"), "--cycles", "1000"]);
     assert!(stdout.contains("status: cpu-halted"), "{stdout}");
-    assert!(stdout.contains("pc=$8000 opcode=$01"), "{stdout}");
+    assert!(stdout.contains("pc=$8000 opcode=$10"), "{stdout}");
 
     let stdout = fixture.ok(&[
         "--model",
