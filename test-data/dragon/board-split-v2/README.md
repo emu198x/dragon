@@ -21,18 +21,18 @@ and joystick state, SAM/CPU phase after partial stepping, mounted synthetic
 CAS/VDK media and Dragon 64 ACIA input. Prior host audio is drained before the
 snapshot. Both original live execution and restored execution must match.
 
-- `dragon32.after.state`: SHA-256 `7616ae3fedf6d257ba188d916a6704b7e6ce33bd44d8795d53e77b8845a7d402`
-- `dragon32.audio`: SHA-256 `454598ef03e9ef2cd102ff9003262092e9fd5710e407ce8c2db03f2d0a1e79ba`
+- `dragon32.after.state`: SHA-256 `0ffaf22ed6f1a886d630c517ad1a968d1462a79711c4e5e0acc59c3bf02a65a4`
+- `dragon32.audio`: SHA-256 `f750538b2796f9aac489dfb175a49ab02df4dcc30b3b0f6dc39824498e696d4d`
 - `dragon32.frames`: SHA-256 `75e832f59aaff779c1e46e8ed5c8682538df71fec8a2d293bf07221a9d49d2a9`
-- `dragon32.state`: SHA-256 `ee1bb9dbb2e6843758764c9cbac430a21fb116e4e215de66a610948aea25110e`
-- `dragon64-native.after.state`: SHA-256 `2b3a6ed58b1f8764e96cffb7cccc2541349529c96de7e3664699af2c1ce2066b`
-- `dragon64-native.audio`: SHA-256 `454598ef03e9ef2cd102ff9003262092e9fd5710e407ce8c2db03f2d0a1e79ba`
+- `dragon32.state`: SHA-256 `21709491a8cba4e10354650e45cf81d9c78164770201ee30be32ffff18f504bc`
+- `dragon64-native.after.state`: SHA-256 `1ca75a08222d4c8ea645a2532a8f4cd707a6ed8b3f809c1fc789a37642097e0e`
+- `dragon64-native.audio`: SHA-256 `f750538b2796f9aac489dfb175a49ab02df4dcc30b3b0f6dc39824498e696d4d`
 - `dragon64-native.frames`: SHA-256 `75e832f59aaff779c1e46e8ed5c8682538df71fec8a2d293bf07221a9d49d2a9`
-- `dragon64-native.state`: SHA-256 `4c9c009d93e591a4feb0f9de1872bfb080a033177732b05c342152ad46e2eae3`
-- `dragon64.after.state`: SHA-256 `736419a9640d2bfac21b19f6ba18f0e3ccf33a46a7213a9894693700abfd37bf`
-- `dragon64.audio`: SHA-256 `454598ef03e9ef2cd102ff9003262092e9fd5710e407ce8c2db03f2d0a1e79ba`
+- `dragon64-native.state`: SHA-256 `2feea956022f89d788689c054e3123e9f6c3209b3e12ad919215616a1090d699`
+- `dragon64.after.state`: SHA-256 `8cbb742782e33472bca18771c04d794c6cf8d823cc0b50da0c57d9f1e3289866`
+- `dragon64.audio`: SHA-256 `f750538b2796f9aac489dfb175a49ab02df4dcc30b3b0f6dc39824498e696d4d`
 - `dragon64.frames`: SHA-256 `75e832f59aaff779c1e46e8ed5c8682538df71fec8a2d293bf07221a9d49d2a9`
-- `dragon64.state`: SHA-256 `85d8d6b0204f49699fd96f5c37fa8fc370e337062f84fe1ae9c71be8a4a972fe`
+- `dragon64.state`: SHA-256 `af0379ee71ad7a0a0a8966031bf1f65afc5d783350dce4a5eb964d20e6066e08`
 
 `control.rom` freezes the original synthetic input, including its obsolete
 reset vector. The recipe loads its own guest through the existing program
@@ -48,3 +48,15 @@ The two `foreign/` files are CoCo saves, kept only to prove this runtime
 refuses them. They retain mounted VDK state, because the old loader accepted
 that undeclared slot. The matching `.after.state`, `.frames` and `.audio`
 files are no longer here.
+
+## The 6809 timing change
+
+On 1 January 2027 the 6809 core moved each memory access to its documented bus
+cycle. The guest's writes to the DAC now land one cycle later, so the `.state`,
+`.after.state` and `.audio` files were recaptured. The frames are unchanged.
+The saves from before are kept here, to prove that they still load and give the
+same frames.
+
+- `before-cpu-bus-timing/dragon32.state`: SHA-256 `ee1bb9dbb2e6843758764c9cbac430a21fb116e4e215de66a610948aea25110e`
+- `before-cpu-bus-timing/dragon64-native.state`: SHA-256 `4c9c009d93e591a4feb0f9de1872bfb080a033177732b05c342152ad46e2eae3`
+- `before-cpu-bus-timing/dragon64.state`: SHA-256 `85d8d6b0204f49699fd96f5c37fa8fc370e337062f84fe1ae9c71be8a4a972fe`

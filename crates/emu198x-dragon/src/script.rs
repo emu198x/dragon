@@ -6595,7 +6595,8 @@ mod tests {
         rom[0x000A] = 0xB7; // STA $0401: MC6847 diagnostic 'B'.
         rom[0x000B] = 0x04;
         rom[0x000C] = 0x01;
-        rom[0x000D] = 0x01;
+        rom[0x000D] = 0x10; // 10 8D still halts the CPU.
+        rom[0x000E] = 0x8D;
 
         let report = run_harness_with_keyboard(
             &rom,

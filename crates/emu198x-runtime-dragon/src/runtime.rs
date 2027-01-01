@@ -34,6 +34,9 @@ use emu198x_shell::display::Display;
 const SNAPSHOT_VERSION: u32 = 2;
 /// Version 3 appends Dragon cassette output to the version-2 payload.
 const RECORDING_SNAPSHOT_VERSION: u32 = 3;
+/// Version 4 has version 3's layout. Its CPU can be partway through a cycle that
+/// older builds do not know, so they must refuse it.
+const CPU_TIMING_SNAPSHOT_VERSION: u32 = 4;
 const DRAGON64_COMPATIBLE_ROM_ID: &str = "dragon64-compatible-rom";
 const DRAGON64_MODE_ROM_ID: &str = "dragon64-basic-rom";
 const DRAGON64_COMPATIBLE_ROM_CRC32S: &[u32] = &[0x60A4_634C, 0x84F6_8BF9];
@@ -429,7 +432,7 @@ impl DragonRuntime {
 
     fn encode_snapshot(&self) -> Result<Vec<u8>, MachineError> {
         let encoded = postcard::to_allocvec(&(
-            self.snapshot_payload(RECORDING_SNAPSHOT_VERSION),
+            self.snapshot_payload(CPU_TIMING_SNAPSHOT_VERSION),
             self.machine.cassette_recording(),
         ));
         encoded.map_err(|reason| MachineError::InvalidSnapshot {
@@ -446,7 +449,7 @@ impl DragonRuntime {
 
         let recording = match snapshot.version {
             SNAPSHOT_VERSION => None,
-            RECORDING_SNAPSHOT_VERSION => {
+            RECORDING_SNAPSHOT_VERSION | CPU_TIMING_SNAPSHOT_VERSION => {
                 let (recording, rest) = postcard::take_from_bytes(rest).map_err(invalid)?;
                 if !rest.is_empty() {
                     return Err(MachineError::InvalidSnapshot {
