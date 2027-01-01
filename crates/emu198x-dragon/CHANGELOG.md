@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.3](https://github.com/emu198x/dragon/compare/emu198x-dragon-v0.67.2...emu198x-dragon-v0.67.3) - 2027-01-01
+
+### Fixed
+
+- *(runtime)* start a new save version for the 6809's corrected bus timing
+- start a loaded program after an opcode has hung the CPU
+
 ## [0.67.2](https://github.com/emu198x/dragon/compare/emu198x-dragon-v0.67.1...emu198x-dragon-v0.67.2) - 2026-12-29
 
 ### Added
