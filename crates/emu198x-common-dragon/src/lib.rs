@@ -2429,8 +2429,26 @@ impl DragonMemory {
     }
 
     fn sam_physical_ram_index(&self, addr: u16) -> usize {
-        let page = if self.sam.page_select() { RAM_SIZE } else { 0 };
+        let page = if self.sam_selects_upper_page() {
+            RAM_SIZE
+        } else {
+            0
+        };
         usize::from(addr) | page
+    }
+
+    /// Whether the SAM's page bit, P1, moves the processor's lower 32 KiB to
+    /// the upper half of RAM.
+    ///
+    /// P1 stands in for address line A15, which only the 64 KiB memory sizes
+    /// (M1 set) bring out to the RAM chips. With the 4 KiB and 16 KiB sizes, in
+    /// one bank or two, it is a "don't care". The later SN74LS785 reads it with
+    /// the 16 KiB size to tell 16K x 4 chips from 16K x 1 and doesn't page
+    /// either. Motorola, "FAST and LS TTL Data", SN74LS783/MC6883 and SN74LS785
+    /// data sheet: "Page Switch" (p. 5-337) and "Memory Size" (p. 5-338).
+    const fn sam_selects_upper_page(&self) -> bool {
+        const M1: u8 = 0b10;
+        self.sam.page_select() && self.sam.memory_size() & M1 != 0
     }
 
     fn internal_rom_window(addr: u16) -> bool {
@@ -4926,19 +4944,56 @@ mod tests {
     }
 
     #[test]
-    fn sam_page_select_switches_lower_thirty_two_kib_ram_page() {
-        let rom = rom_with_reset_vector(0x8000);
-        let mut memory = DragonMemory::new_with_keyboard(&rom, DragonKeyboard::new());
+    fn sam_page_select_switches_the_lower_32k_of_64k_ram() {
+        for memory_size in [&[0xFFDD][..], &[0xFFDB, 0xFFDD]] {
+            let rom = rom_with_reset_vector(0x8000);
+            let mut memory = DragonMemory::new_with_keyboard_and_model(
+                &rom,
+                DragonKeyboard::new(),
+                DragonHardwareModel::Dragon64Compat,
+            );
+            for &latch in memory_size {
+                memory.write(latch, 0x00); // M1 set: 64 KiB, dynamic then static.
+            }
 
-        memory.write(0x0000, 0x11);
-        memory.write(0xFFD5, 0x00); // SAM P1 set: low MPU addresses select page 1.
-        memory.write(0x0000, 0x22);
+            memory.write(0x0000, 0x11);
+            memory.write(0xFFD5, 0x00); // SAM P1 set: low MPU addresses select page 1.
+            memory.write(0x0000, 0x22);
 
-        assert_eq!(memory.read_fetch(0x0000), 0x22);
-        memory.write(0xFFD4, 0x00); // SAM P1 clear: low MPU addresses select page 0.
-        assert_eq!(memory.read_fetch(0x0000), 0x11);
-        memory.write(0xFFD5, 0x00);
-        assert_eq!(memory.read_fetch(0x0000), 0x22);
+            assert_eq!(memory.read_fetch(0x0000), 0x22);
+            memory.write(0xFFD4, 0x00); // SAM P1 clear: low MPU addresses select page 0.
+            assert_eq!(memory.read_fetch(0x0000), 0x11);
+            memory.write(0xFFD5, 0x00);
+            assert_eq!(memory.read_fetch(0x0000), 0x22);
+        }
+    }
+
+    /// The Dragon 32's BASIC selects the 16 KiB size (`$FFDB`) when PIA1 PB2
+    /// reads high, as it does here.
+    #[test]
+    fn sam_page_select_does_nothing_with_4k_or_16k_chips() {
+        for memory_size in [0xFFDA, 0xFFDB] {
+            for model in [
+                DragonHardwareModel::Dragon32,
+                DragonHardwareModel::Dragon64Compat,
+            ] {
+                let rom = rom_with_reset_vector(0x8000);
+                let mut memory =
+                    DragonMemory::new_with_keyboard_and_model(&rom, DragonKeyboard::new(), model);
+                memory.write(0xFFC9, 0x00); // Display at $0400.
+                memory.sync_vdg_display_base_from_sam();
+                memory.write(memory_size, 0x00);
+                memory.write(0x0400, 0x01);
+
+                memory.write(0xFFD5, 0x00); // SAM P1 set.
+                assert_eq!(memory.read_fetch(0x0400), 0x01);
+                memory.write(0x0400, 0x02);
+                assert_eq!(memory.display_byte(0), 0x02, "the display sees the write");
+
+                memory.write(0xFFD4, 0x00); // SAM P1 clear.
+                assert_eq!(memory.read_fetch(0x0400), 0x02);
+            }
+        }
     }
 
     #[test]
