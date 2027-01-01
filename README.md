@@ -106,6 +106,7 @@ the repository. Tests that need a real ROM skip themselves, or are
 | Cassette save and export | A real-ROM test saves 600 bytes, exports CAS and reloads it, including a restore partway through the save |
 | Frame sync timing, Dragon 64 serial decode and interrupt wiring | MAME and XRoar, named in source comments. They are implementations, not measurements of hardware |
 | Disk | Unit tests only. An open issue says functional disk tests are not evidence of cycle accuracy |
+| SAM page bit | Motorola's SN74LS783/MC6883 and SN74LS785 data sheet: P1 picks a 32 KiB page only when the SAM is set for 64 KiB of RAM |
 | Save and restore | The repository's own earlier saved states and frames, captured from project-written firmware and media. The tests also check that two CoCo saves are refused |
 | Debug target | A blank runtime: peek, poke, program counter, disassembly and step |
 
