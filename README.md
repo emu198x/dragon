@@ -105,7 +105,8 @@ the repository. Tests that need a real ROM skip themselves, or are
 | Dragon 64 serial port | The Dragon 64 ROM's own RS-232 routines, run against a host loopback: "The ROM is the oracle; the host side only moves bytes" |
 | Cassette save and export | A real-ROM test saves 600 bytes, exports CAS and reloads it, including a restore partway through the save |
 | Frame sync timing, Dragon 64 serial decode and interrupt wiring | MAME and XRoar, named in source comments. They are implementations, not measurements of hardware |
-| Disk | Unit tests only. An open issue says functional disk tests are not evidence of cycle accuracy |
+| Disk timing | Western Digital's WD279X-02 data sheet (*1986 Storage Management Products Handbook*) and Dragon Data's DragonDOS cartridge circuit, by unit tests. I also compared every controller command of a DragonDOS 1.0 `LOAD`, `SAVE` and `DSKINIT` with XRoar by hand |
+| Disk contents | A project-written program that reads, writes and formats. Real-ROM tests run DragonDOS `DIR` and `SAVE` |
 | SAM page bit | Motorola's SN74LS783/MC6883 and SN74LS785 data sheet: P1 picks a 32 KiB page only when the SAM is set for 64 KiB of RAM |
 | Save and restore | The repository's own earlier saved states and frames, captured from project-written firmware and media. The tests also check that two CoCo saves are refused |
 | Debug target | A blank runtime: peek, poke, program counter, disassembly and step |
@@ -125,10 +126,19 @@ No accuracy bugs are open against these crates.
 
 These are places where I don't know that the crates are right.
 
-- **Disk timing.** DragonDOS DIR and SAVE run from the ROM. The DRQ,
-  INTRQ and index timing has not been compared with XRoar or identified
-  hardware, and I have no timing-sensitive guest.
+- **Disk timing.** The disk runs at 250 kbit/s and 300 rpm from the
+  controller's own 1 MHz clock. I have not compared it with a real Dragon.
+  These parts rest on a choice:
   ([emu198x#333](https://github.com/emu198x/emu198x/issues/333))
+  - A VDK file holds no gaps or sector order, so every disk gets the track that
+    DragonDOS 1.0's `DSKINIT` writes. A disk formatted another way would load
+    faster or slower.
+  - Write Track gives up if its first byte is three byte times late, as in the
+    data sheet. XRoar allows six, because a CoCo NitrOS-9 needs them.
+  - Restore over track 0 takes one step period, as in MAME and XRoar. The data
+    sheet's flow chart shows no delay.
+  - The index pulse lasts 4 ms. I have no source for its width, and no time for
+    the motor to reach speed is modelled.
 - **PAL overscan.** The display is calibrated to a 372 by 243 crop. It has
   not been checked against full PAL overscan or the reported 386 half-pixel
   span of the 6847.
@@ -146,6 +156,8 @@ These are places where I don't know that the crates are right.
 - **Cartridges other than plain ROM and Games Master.** The issue says to
   wait until there is a named board and a runnable guest.
   ([emu198x#336](https://github.com/emu198x/emu198x/issues/336))
+- **The controller's Read Track command and deleted data marks.** A VDK file
+  holds neither. Read Track ends at once without data.
 - **JVC sector images and DMK raw tracks.** Disks are VDK only.
   ([emu198x#335](https://github.com/emu198x/emu198x/issues/335))
 - **Expansion hardware beyond the sound-enable line.** It is still to be
