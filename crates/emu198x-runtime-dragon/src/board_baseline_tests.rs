@@ -242,8 +242,13 @@ fn saves_from_before_the_cpu_timing_fix_still_load_and_continue() {
         let mut later = DragonRuntime::blank(model);
         later.restore(&recorded).expect("version-3 save");
         let written = later.snapshot().expect("save");
-        assert_eq!(u32::from(written[0]), CPU_TIMING_SNAPSHOT_VERSION);
-        assert!(written[1..] == recorded[1..], "{id} same layout");
+        assert_eq!(u32::from(written[0]), DISK_TIMING_SNAPSHOT_VERSION);
+        // Version 5 keeps that layout and adds the disk's timing at the end.
+        let (older, disk) = written.split_at(recorded.len());
+        assert!(older[1..] == recorded[1..], "{id} same layout");
+        assert!(!disk.is_empty(), "{id} has a disk mounted");
+        let mut cut = DragonRuntime::blank(model);
+        assert!(cut.restore(older).is_err(), "{id} without its disk timing");
     }
 }
 

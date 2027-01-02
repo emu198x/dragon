@@ -37,6 +37,9 @@ const RECORDING_SNAPSHOT_VERSION: u32 = 3;
 /// Version 4 has version 3's layout. Its CPU can be partway through a cycle that
 /// older builds do not know, so they must refuse it.
 const CPU_TIMING_SNAPSHOT_VERSION: u32 = 4;
+/// Version 5 appends the disk's position and the disk controller's progress
+/// through a command.
+const DISK_TIMING_SNAPSHOT_VERSION: u32 = 5;
 const DRAGON64_COMPATIBLE_ROM_ID: &str = "dragon64-compatible-rom";
 const DRAGON64_MODE_ROM_ID: &str = "dragon64-basic-rom";
 const DRAGON64_COMPATIBLE_ROM_CRC32S: &[u32] = &[0x60A4_634C, 0x84F6_8BF9];
@@ -432,8 +435,9 @@ impl DragonRuntime {
 
     fn encode_snapshot(&self) -> Result<Vec<u8>, MachineError> {
         let encoded = postcard::to_allocvec(&(
-            self.snapshot_payload(CPU_TIMING_SNAPSHOT_VERSION),
+            self.snapshot_payload(DISK_TIMING_SNAPSHOT_VERSION),
             self.machine.cassette_recording(),
+            self.machine.disk_timing(),
         ));
         encoded.map_err(|reason| MachineError::InvalidSnapshot {
             reason: format!("encode failed: {reason}"),
@@ -447,16 +451,16 @@ impl DragonRuntime {
         let (snapshot, rest) =
             postcard::take_from_bytes::<DragonRuntimeSnapshotV1>(bytes).map_err(invalid)?;
 
-        let recording = match snapshot.version {
-            SNAPSHOT_VERSION => None,
+        let (recording, disk_timing, rest) = match snapshot.version {
+            SNAPSHOT_VERSION => (None, None, &[][..]),
             RECORDING_SNAPSHOT_VERSION | CPU_TIMING_SNAPSHOT_VERSION => {
                 let (recording, rest) = postcard::take_from_bytes(rest).map_err(invalid)?;
-                if !rest.is_empty() {
-                    return Err(MachineError::InvalidSnapshot {
-                        reason: "unexpected bytes after cassette recording".into(),
-                    });
-                }
-                Some(recording)
+                (Some(recording), None, rest)
+            }
+            DISK_TIMING_SNAPSHOT_VERSION => {
+                let ((recording, disk_timing), rest) =
+                    postcard::take_from_bytes(rest).map_err(invalid)?;
+                (Some(recording), disk_timing, rest)
             }
             version => {
                 return Err(MachineError::InvalidSnapshot {
@@ -464,6 +468,11 @@ impl DragonRuntime {
                 });
             }
         };
+        if !rest.is_empty() {
+            return Err(MachineError::InvalidSnapshot {
+                reason: "unexpected bytes after the saved state".into(),
+            });
+        }
         if snapshot.profile_id != self.profile.profile_id.as_str() {
             return Err(MachineError::InvalidSnapshot {
                 reason: format!(
@@ -506,6 +515,7 @@ impl DragonRuntime {
         if let Some(recording) = recording {
             machine.restore_cassette_recording(recording);
         }
+        machine.restore_disk_timing(disk_timing);
         self.profile = profile_for(snapshot.model);
         self.model = snapshot.model;
         self.firmware_rom = firmware_rom;

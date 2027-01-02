@@ -177,6 +177,17 @@ impl DragonMachine {
     ) {
         dispatch!(self,m=>m.restore_cassette_recording(recording));
     }
+
+    pub(crate) fn disk_timing(&self) -> Option<&emu198x_common_dragon::DragonDiskTiming> {
+        dispatch!(self,m=>m.disk_timing())
+    }
+
+    pub(crate) fn restore_disk_timing(
+        &mut self,
+        timing: Option<emu198x_common_dragon::DragonDiskTiming>,
+    ) {
+        dispatch!(self,m=>m.restore_disk_timing(timing));
+    }
     /// Delegate to the active fixed board.
     pub fn cassette_finished(&self) -> bool {
         dispatch!(self,m=>m.cassette_finished())
