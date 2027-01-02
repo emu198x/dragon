@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.56.4](https://github.com/emu198x/dragon/compare/emu198x-runtime-dragon-v0.56.3...emu198x-runtime-dragon-v0.56.4) - 2027-01-02
+
+### Fixed
+
+- give the Dragon 32 32 KiB of RAM, not 64 KiB
+- ignore the SAM's page bit in the all-RAM map
+
 ## [0.56.3](https://github.com/emu198x/dragon/compare/emu198x-runtime-dragon-v0.56.2...emu198x-runtime-dragon-v0.56.3) - 2027-01-02
 
 ### Fixed
