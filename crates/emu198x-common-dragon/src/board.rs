@@ -191,6 +191,16 @@ impl<B: DragonBoard> DragonCore<B> {
     pub fn restore_cassette_recording(&mut self, recording: CassetteRecording) {
         self.state.restore_cassette_recording(recording);
     }
+
+    /// Returns the disk controller's progress through a command.
+    pub fn disk_timing(&self) -> Option<&DragonDiskTiming> {
+        self.state.disk_timing()
+    }
+
+    /// Restores the disk timing appended to the runtime save state.
+    pub fn restore_disk_timing(&mut self, timing: Option<DragonDiskTiming>) {
+        self.state.restore_disk_timing(timing);
+    }
     /// Delegate to the unchanged hardware state.
     pub fn cassette_finished(&self) -> bool {
         self.state.cassette_finished()
