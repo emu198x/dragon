@@ -107,7 +107,7 @@ the repository. Tests that need a real ROM skip themselves, or are
 | Frame sync timing, Dragon 64 serial decode and interrupt wiring | MAME and XRoar, named in source comments. They are implementations, not measurements of hardware |
 | Disk timing | Western Digital's WD279X-02 data sheet (*1986 Storage Management Products Handbook*) and Dragon Data's DragonDOS cartridge circuit, by unit tests. I also compared every controller command of a DragonDOS 1.0 `LOAD`, `SAVE` and `DSKINIT` with XRoar by hand |
 | Disk contents | A project-written program that reads, writes and formats. Real-ROM tests run DragonDOS `DIR` and `SAVE` |
-| SAM page bit | Motorola's SN74LS783/MC6883 and SN74LS785 data sheet: P1 picks a 32 KiB page only when the SAM is set for 64 KiB of RAM |
+| SAM page bit | Motorola's SN74LS783/MC6883 and SN74LS785 data sheet: P1 picks a 32 KiB page only when the SAM is set for 64 KiB of RAM, and not in the all-RAM map. XRoar lets P1 page there too; I follow the data sheet, as MAME does. |
 | Save and restore | The repository's own earlier saved states and frames, captured from project-written firmware and media. The tests also check that two CoCo saves are refused |
 | Debug target | A blank runtime: peek, poke, program counter, disassembly and step |
 
