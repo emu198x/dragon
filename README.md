@@ -54,7 +54,10 @@ board over it, and the runtime crate wraps both for the shell.
   RAM, and an onboard 6551 serial port.
 - **Chips:** a 6809, two 6821 PIAs, a 6883 SAM and a 6847 video generator,
   with the video drawn per byte along the beam.
-- **Memory:** 32 KiB of RAM, a mirrored 16 KiB BASIC ROM and SAM-backed paging.
+- **Memory:** a mirrored 16 KiB BASIC ROM and SAM-backed paging over 32 KiB of
+  RAM on the Dragon 32 and 64 KiB on the Dragon 64. The Dragon 32 is the board
+  with two banks of 16K chips. It has nothing extra to find: in the SAM's
+  all-RAM map, the upper half repeats the lower.
 - **Input:** the keyboard matrix and analogue joysticks.
 - **Media:** plain ROM and Games Master cartridges, CAS tapes with cassette
   save recorded and exported as CAS, and DragonDOS disks read as VDK.
@@ -108,6 +111,7 @@ the repository. Tests that need a real ROM skip themselves, or are
 | Disk timing | Western Digital's WD279X-02 data sheet (*1986 Storage Management Products Handbook*) and Dragon Data's DragonDOS cartridge circuit, by unit tests. I also compared every controller command of a DragonDOS 1.0 `LOAD`, `SAVE` and `DSKINIT` with XRoar by hand |
 | Disk contents | A project-written program that reads, writes and formats. Real-ROM tests run DragonDOS `DIR` and `SAVE` |
 | SAM page bit | Motorola's SN74LS783/MC6883 and SN74LS785 data sheet: P1 picks a 32 KiB page only when the SAM is set for 64 KiB of RAM, and not in the all-RAM map. XRoar lets P1 page there too; I follow the data sheet, as MAME does. |
+| Dragon 32 RAM in the all-RAM map | Motorola's data sheet: with 16K chips the SAM puts out no A15. Dragon Data's 1982 "C.P.U. Siemens" schematics: two 16K x 1 banks and PIA1 PB2 tied high. Checked with the real Dragon 32 and Dragon 64 ROMs |
 | Save and restore | The repository's own earlier saved states and frames, captured from project-written firmware and media. The tests also check that two CoCo saves are refused |
 | Debug target | A blank runtime: peek, poke, program counter, disassembly and step |
 
@@ -151,8 +155,19 @@ These are places where I don't know that the crates are right.
   measurement over a 97-tape sample is that 96 bytes of leader loads 27 tapes,
   128 loads 90 and 192 loads 89. It does not say why the rest fail.
 
+- **A Dragon 32 told it has 64K chips.** A program can set the SAM for 64K
+  chips on a board that has 16K ones. The chips then see strobes they weren't
+  wired for, and I have no source for the result. The emulator keeps the same
+  32 KiB, repeated.
+- **Writes over the ROM on a Dragon 32.** In the all-RAM map, a write to the
+  ROM's addresses leaves the ROM driving the bus as well, so two bytes fight.
+  The emulator stores the processor's byte. A modified board gated the ROM off.
+
 ## Not modelled
 
+- **A Dragon 32 with 32K chips.** Dragon Data's other board could take eight
+  chips that were often 64K ones with faults in one half. Some owners got most
+  of 64 KiB from them. This one never does.
 - **Cartridges other than plain ROM and Games Master.** The issue says to
   wait until there is a named board and a runnable guest.
   ([emu198x#336](https://github.com/emu198x/emu198x/issues/336))
