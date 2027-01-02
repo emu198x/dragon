@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.55.3](https://github.com/emu198x/dragon/compare/emu198x-common-dragon-v0.55.2...emu198x-common-dragon-v0.55.3) - 2027-01-02
+
+### Fixed
+
+- run DragonDOS disks at their real speed
+
 ## [0.55.2](https://github.com/emu198x/dragon/compare/emu198x-common-dragon-v0.55.1...emu198x-common-dragon-v0.55.2) - 2027-01-01
 
 ### Fixed

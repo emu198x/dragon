@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.5](https://github.com/emu198x/dragon/compare/emu198x-dragon-v0.67.4...emu198x-dragon-v0.67.5) - 2027-01-02
+
+### Fixed
+
+- run DragonDOS disks at their real speed
+- save a Dragon partway through a disk command
+
 ## [0.67.4](https://github.com/emu198x/dragon/compare/emu198x-dragon-v0.67.3...emu198x-dragon-v0.67.4) - 2027-01-01
 
 ### Fixed

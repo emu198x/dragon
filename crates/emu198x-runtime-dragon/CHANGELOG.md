@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.56.3](https://github.com/emu198x/dragon/compare/emu198x-runtime-dragon-v0.56.2...emu198x-runtime-dragon-v0.56.3) - 2027-01-02
+
+### Fixed
+
+- save a Dragon partway through a disk command
+
 ## [0.56.2](https://github.com/emu198x/dragon/compare/emu198x-runtime-dragon-v0.56.1...emu198x-runtime-dragon-v0.56.2) - 2027-01-01
 
 ### Fixed
