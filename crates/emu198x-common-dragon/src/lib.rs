@@ -1931,9 +1931,13 @@ impl DragonMemory {
     /// the 16 KiB size to tell 16K x 4 chips from 16K x 1 and doesn't page
     /// either. Motorola, "FAST and LS TTL Data", SN74LS783/MC6883 and SN74LS785
     /// data sheet: "Page Switch" (p. 5-337) and "Memory Size" (p. 5-338).
+    ///
+    /// In map type 1, the all-RAM map, the SAM puts out A15 itself and P1 has
+    /// "no effect", on both chips: Figure 6, note 3 (p. 5-331), and Figures 15
+    /// and 16 (pp. 5-340 and 5-341).
     const fn sam_selects_upper_page(&self) -> bool {
         const M1: u8 = 0b10;
-        self.sam.page_select() && self.sam.memory_size() & M1 != 0
+        !self.sam.ty() && self.sam.page_select() && self.sam.memory_size() & M1 != 0
     }
 
     fn internal_rom_window(addr: u16) -> bool {
@@ -4497,6 +4501,39 @@ mod tests {
                 memory.write(0xFFD4, 0x00); // SAM P1 clear.
                 assert_eq!(memory.read_fetch(0x0400), 0x02);
             }
+        }
+    }
+
+    fn memory_for(model: DragonHardwareModel) -> DragonMemory {
+        let rom = rom_with_reset_vector(0x8000);
+        DragonMemory::new_with_keyboard_and_model(&rom, DragonKeyboard::new(), model)
+    }
+
+    /// Motorola, "FAST and LS TTL Data", SN74LS783/MC6883 and SN74LS785 data
+    /// sheet, Figures 15 and 16 (pp. 5-340 and 5-341): in map type 1, P1 has "no
+    /// effect in this map type". Figure 6, note 3 (p. 5-331) says the same.
+    #[test]
+    fn sam_page_select_does_nothing_in_the_all_ram_map() {
+        for memory_size in [&[0xFFDD][..], &[0xFFDB, 0xFFDD]] {
+            let mut memory = memory_for(DragonHardwareModel::Dragon64Compat);
+            for &latch in memory_size {
+                memory.write(latch, 0x00); // M1 set: 64 KiB, dynamic then static.
+            }
+            memory.write(0xFFDF, 0x00); // SAM TY set.
+            memory.write(0x1234, 0x11);
+            memory.write(0x9234, 0x22);
+
+            memory.write(0xFFD5, 0x00); // SAM P1 set.
+            assert_eq!(memory.read_fetch(0x1234), 0x11);
+            assert_eq!(memory.read_fetch(0x9234), 0x22);
+            memory.write(0x1234, 0x33);
+            memory.write(0xFFD4, 0x00); // SAM P1 clear.
+            assert_eq!(memory.read_fetch(0x1234), 0x33);
+            assert_eq!(memory.read_fetch(0x9234), 0x22);
+
+            memory.write(0xFFD5, 0x00);
+            memory.write(0xFFDE, 0x00); // SAM TY clear: P1 pages again.
+            assert_eq!(memory.read_fetch(0x1234), 0x22);
         }
     }
 
