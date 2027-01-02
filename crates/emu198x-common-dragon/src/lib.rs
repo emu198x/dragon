@@ -9,8 +9,11 @@
 
 mod cassette_recording;
 pub mod disk_serde;
+mod dragon_dos;
 
 pub use cassette_recording::{CassetteDacRun, CassetteRecording};
+pub use dragon_dos::DragonDiskTiming;
+use dragon_dos::DragonDosController;
 
 use std::collections::VecDeque;
 use std::error::Error;
@@ -309,527 +312,6 @@ struct DragonCartridge {
     bank_mask: usize,
     autorun: bool,
     next_firq_cycle: u64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-enum DragonDosCommand {
-    None,
-    Restore,
-    Seek,
-    Step,
-    ReadSector,
-    WriteSector,
-    WriteTrack,
-    ForceInterrupt,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-enum DragonDosStatusKind {
-    TypeI,
-    Data,
-}
-
-const WD_STATUS_BUSY: u8 = 0x01;
-const WD_STATUS_DRQ: u8 = 0x02;
-const WD_STATUS_INDEX: u8 = 0x02;
-const WD_STATUS_TRACK_ZERO: u8 = 0x04;
-const WD_STATUS_RECORD_NOT_FOUND: u8 = 0x10;
-const WD_STATUS_WRITE_PROTECT: u8 = 0x40;
-const WD_STATUS_NOT_READY: u8 = 0x80;
-const DRAGON_DOS_COMMAND_COMPLETE_CYCLES: u32 = 2_048;
-const DRAGON_DOS_BYTE_CYCLES: u32 = 32;
-const DRAGON_DOS_INDEX_PERIOD_CYCLES: u32 = (DRAGON_CPU_HZ / 5) as u32;
-const DRAGON_DOS_INDEX_PULSE_CYCLES: u32 = (DRAGON_CPU_HZ / 250) as u32;
-const DRAGON_DOS_RAW_TRACK_BYTES: usize = 6_250;
-const DRAGON_DOS_FORMAT_FILL: u8 = 0x00;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct DragonDosController {
-    status: u8,
-    status_kind: DragonDosStatusKind,
-    track: u8,
-    sector: u8,
-    data: u8,
-    command: DragonDosCommand,
-    control: u8,
-    selected_drive: usize,
-    selected_side: u8,
-    sector_buffer: Vec<u8>,
-    sector_position: usize,
-    drq: bool,
-    intrq: bool,
-    pending_nmi_edge: bool,
-    pending_intrq_cycles: u32,
-    pending_drq_cycles: u32,
-    index_cycle: u32,
-    #[serde(with = "crate::disk_serde::drives")]
-    disks: [Option<DragonDiskImage>; DRAGON_DISK_DRIVES],
-    write_protected: [bool; DRAGON_DISK_DRIVES],
-}
-
-impl DragonDosController {
-    fn new() -> Self {
-        Self {
-            status: WD_STATUS_NOT_READY,
-            status_kind: DragonDosStatusKind::TypeI,
-            track: 0,
-            sector: 1,
-            data: 0,
-            command: DragonDosCommand::None,
-            control: 0,
-            selected_drive: 0,
-            selected_side: 0,
-            sector_buffer: Vec::new(),
-            sector_position: 0,
-            drq: false,
-            intrq: false,
-            pending_nmi_edge: false,
-            pending_intrq_cycles: 0,
-            pending_drq_cycles: 0,
-            index_cycle: 0,
-            disks: [None, None, None, None],
-            write_protected: [false; DRAGON_DISK_DRIVES],
-        }
-    }
-
-    fn insert_disk(&mut self, drive: usize, image: DragonDiskImage) -> Result<(), DragonDiskError> {
-        let Some(slot) = self.disks.get_mut(drive) else {
-            return Err(DragonDiskError::DriveOutOfRange { drive });
-        };
-        *slot = Some(image);
-        self.write_protected[drive] = false;
-        if drive == self.selected_drive {
-            self.index_cycle = 0;
-        }
-        self.refresh_ready_status();
-        Ok(())
-    }
-
-    fn eject_disk(&mut self, drive: usize) -> Result<(), DragonDiskError> {
-        let Some(slot) = self.disks.get_mut(drive) else {
-            return Err(DragonDiskError::DriveOutOfRange { drive });
-        };
-        *slot = None;
-        self.write_protected[drive] = false;
-        self.refresh_ready_status();
-        Ok(())
-    }
-
-    fn set_write_protected(
-        &mut self,
-        drive: usize,
-        protected: bool,
-    ) -> Result<(), DragonDiskError> {
-        let Some(slot) = self.write_protected.get_mut(drive) else {
-            return Err(DragonDiskError::DriveOutOfRange { drive });
-        };
-        *slot = protected;
-        Ok(())
-    }
-
-    fn disk_summary(&self, drive: usize) -> Option<DragonDiskSummary> {
-        self.disks
-            .get(drive)?
-            .as_ref()
-            .map(|image| DragonDiskSummary {
-                tracks: image.tracks,
-                sides: image.sides,
-                sectors_per_track: image.sectors_per_track,
-                sector_size: image.sector_size,
-            })
-    }
-
-    fn disk_image(&self, drive: usize) -> Option<&DragonDiskImage> {
-        self.disks.get(drive)?.as_ref()
-    }
-
-    fn read(&mut self, offset: u8) -> u8 {
-        match offset & 0x0f {
-            0x00 => {
-                self.intrq = false;
-                self.current_status()
-            }
-            0x01 => self.track,
-            0x02 => self.sector,
-            0x03 => self.read_data(),
-            0x08 => self.control_status(),
-            _ => NO_CARTRIDGE_BUS_VALUE,
-        }
-    }
-
-    fn write(&mut self, offset: u8, value: u8) {
-        match offset & 0x0f {
-            0x00 => self.execute_command(value),
-            0x01 => self.track = value,
-            0x02 => self.sector = value,
-            0x03 => self.write_data(value),
-            0x08 => self.write_control(value),
-            _ => {}
-        }
-    }
-
-    fn execute_command(&mut self, command: u8) {
-        self.intrq = false;
-        self.pending_nmi_edge = false;
-        self.pending_intrq_cycles = 0;
-        self.pending_drq_cycles = 0;
-        self.drq = false;
-        self.status &= !(WD_STATUS_BUSY | WD_STATUS_DRQ | WD_STATUS_RECORD_NOT_FOUND);
-
-        match command & 0xf0 {
-            0x00 => {
-                self.command = DragonDosCommand::Restore;
-                self.status_kind = DragonDosStatusKind::TypeI;
-                self.track = 0;
-                self.status = WD_STATUS_BUSY | WD_STATUS_TRACK_ZERO;
-                self.refresh_ready_status();
-                self.schedule_intrq();
-            }
-            0x10 => {
-                self.command = DragonDosCommand::Seek;
-                self.status_kind = DragonDosStatusKind::TypeI;
-                self.track = self.data;
-                self.status = if self.track == 0 {
-                    WD_STATUS_BUSY | WD_STATUS_TRACK_ZERO
-                } else {
-                    WD_STATUS_BUSY
-                };
-                self.refresh_ready_status();
-                self.schedule_intrq();
-            }
-            0x20 | 0x30 => {
-                self.command = DragonDosCommand::Step;
-                self.status_kind = DragonDosStatusKind::TypeI;
-                self.status = if self.track == 0 {
-                    WD_STATUS_BUSY | WD_STATUS_TRACK_ZERO
-                } else {
-                    WD_STATUS_BUSY
-                };
-                self.refresh_ready_status();
-                self.schedule_intrq();
-            }
-            0x40 | 0x50 => {
-                self.command = DragonDosCommand::Step;
-                self.status_kind = DragonDosStatusKind::TypeI;
-                self.track = self.track.saturating_add(1);
-                self.status = WD_STATUS_BUSY;
-                self.refresh_ready_status();
-                self.schedule_intrq();
-            }
-            0x60 | 0x70 => {
-                self.command = DragonDosCommand::Step;
-                self.status_kind = DragonDosStatusKind::TypeI;
-                self.track = self.track.saturating_sub(1);
-                self.status = if self.track == 0 {
-                    WD_STATUS_BUSY | WD_STATUS_TRACK_ZERO
-                } else {
-                    WD_STATUS_BUSY
-                };
-                self.refresh_ready_status();
-                self.schedule_intrq();
-            }
-            0x80 | 0x90 => self.start_read_sector(command),
-            0xa0 | 0xb0 => self.start_write_sector(command),
-            0xf0 => self.start_write_track(command),
-            0xd0 => {
-                self.command = DragonDosCommand::ForceInterrupt;
-                self.status_kind = DragonDosStatusKind::TypeI;
-                self.status &= !(WD_STATUS_BUSY | WD_STATUS_DRQ);
-                self.drq = false;
-                if command & 0x0f != 0 {
-                    self.raise_intrq();
-                } else {
-                    self.intrq = false;
-                }
-                self.command = DragonDosCommand::None;
-            }
-            _ => {
-                self.command = DragonDosCommand::None;
-                self.status_kind = DragonDosStatusKind::TypeI;
-                self.status = 0;
-                self.refresh_ready_status();
-                self.raise_intrq();
-            }
-        }
-    }
-
-    fn start_read_sector(&mut self, command: u8) {
-        self.command = DragonDosCommand::ReadSector;
-        self.status_kind = DragonDosStatusKind::Data;
-        self.selected_side = u8::from(command & 0x02 != 0);
-        let Some(disk) = self.disks[self.selected_drive].as_ref() else {
-            self.status = WD_STATUS_NOT_READY;
-            self.raise_intrq();
-            self.command = DragonDosCommand::None;
-            return;
-        };
-        let side = self.selected_side.min(disk.sides.saturating_sub(1));
-        let Some(sector) = disk.sector(self.track, side, self.sector) else {
-            self.status = WD_STATUS_RECORD_NOT_FOUND;
-            self.raise_intrq();
-            self.command = DragonDosCommand::None;
-            return;
-        };
-        self.sector_buffer.clear();
-        self.sector_buffer.extend_from_slice(sector);
-        self.sector_position = 0;
-        self.drq = true;
-        self.status = WD_STATUS_BUSY | WD_STATUS_DRQ;
-    }
-
-    fn start_write_sector(&mut self, command: u8) {
-        self.command = DragonDosCommand::WriteSector;
-        self.status_kind = DragonDosStatusKind::Data;
-        self.selected_side = u8::from(command & 0x02 != 0);
-        let Some(disk) = self.disks[self.selected_drive].as_ref() else {
-            self.status = WD_STATUS_NOT_READY;
-            self.raise_intrq();
-            self.command = DragonDosCommand::None;
-            return;
-        };
-        if self.write_protected[self.selected_drive] {
-            self.status = WD_STATUS_WRITE_PROTECT;
-            self.raise_intrq();
-            self.command = DragonDosCommand::None;
-            return;
-        }
-        let side = self.selected_side.min(disk.sides.saturating_sub(1));
-        let Some(sector_size) = disk.sector(self.track, side, self.sector).map(<[u8]>::len) else {
-            self.status = WD_STATUS_RECORD_NOT_FOUND;
-            self.raise_intrq();
-            self.command = DragonDosCommand::None;
-            return;
-        };
-        self.sector_buffer.clear();
-        self.sector_buffer.resize(sector_size, 0);
-        self.sector_position = 0;
-        self.drq = true;
-        self.status = WD_STATUS_BUSY | WD_STATUS_DRQ;
-    }
-
-    fn start_write_track(&mut self, command: u8) {
-        self.command = DragonDosCommand::WriteTrack;
-        self.status_kind = DragonDosStatusKind::Data;
-        self.selected_side = u8::from(command & 0x02 != 0);
-        let Some(disk) = self.disks[self.selected_drive].as_ref() else {
-            self.status = WD_STATUS_NOT_READY;
-            self.raise_intrq();
-            self.command = DragonDosCommand::None;
-            return;
-        };
-        if self.write_protected[self.selected_drive] {
-            self.status = WD_STATUS_WRITE_PROTECT;
-            self.raise_intrq();
-            self.command = DragonDosCommand::None;
-            return;
-        }
-        if self.track >= disk.tracks {
-            self.status = WD_STATUS_RECORD_NOT_FOUND;
-            self.raise_intrq();
-            self.command = DragonDosCommand::None;
-            return;
-        }
-
-        self.sector_buffer.clear();
-        self.sector_buffer.resize(DRAGON_DOS_RAW_TRACK_BYTES, 0);
-        self.sector_position = 0;
-        self.drq = true;
-        self.status = WD_STATUS_BUSY | WD_STATUS_DRQ;
-    }
-
-    fn read_data(&mut self) -> u8 {
-        if !matches!(self.command, DragonDosCommand::ReadSector) || !self.drq {
-            return self.data;
-        }
-
-        let value = self
-            .sector_buffer
-            .get(self.sector_position)
-            .copied()
-            .unwrap_or(0);
-        self.data = value;
-        self.sector_position = self.sector_position.saturating_add(1);
-        self.drq = false;
-        self.status &= !WD_STATUS_DRQ;
-        if self.sector_position >= self.sector_buffer.len() {
-            self.pending_intrq_cycles = DRAGON_DOS_BYTE_CYCLES;
-        } else {
-            self.pending_drq_cycles = DRAGON_DOS_BYTE_CYCLES;
-        }
-        value
-    }
-
-    fn write_data(&mut self, value: u8) {
-        self.data = value;
-        match self.command {
-            DragonDosCommand::WriteSector if self.drq => self.write_sector_data(value),
-            DragonDosCommand::WriteTrack if self.drq => self.write_track_data(value),
-            _ => {}
-        }
-    }
-
-    fn write_sector_data(&mut self, value: u8) {
-        if let Some(slot) = self.sector_buffer.get_mut(self.sector_position) {
-            *slot = value;
-        }
-        self.sector_position = self.sector_position.saturating_add(1);
-        self.drq = false;
-        self.status &= !WD_STATUS_DRQ;
-        if self.sector_position >= self.sector_buffer.len() {
-            self.commit_written_sector();
-            self.pending_intrq_cycles = DRAGON_DOS_BYTE_CYCLES;
-        } else {
-            self.pending_drq_cycles = DRAGON_DOS_BYTE_CYCLES;
-        }
-    }
-
-    fn write_track_data(&mut self, value: u8) {
-        if let Some(slot) = self.sector_buffer.get_mut(self.sector_position) {
-            *slot = value;
-        }
-        self.sector_position = self.sector_position.saturating_add(1);
-        self.drq = false;
-        self.status &= !WD_STATUS_DRQ;
-        if self.sector_position >= self.sector_buffer.len() {
-            self.format_current_track();
-            self.pending_intrq_cycles = DRAGON_DOS_BYTE_CYCLES;
-        } else {
-            self.pending_drq_cycles = DRAGON_DOS_BYTE_CYCLES;
-        }
-    }
-
-    fn commit_written_sector(&mut self) {
-        let Some(disk) = self.disks[self.selected_drive].as_mut() else {
-            self.status = WD_STATUS_NOT_READY;
-            return;
-        };
-        let side = self.selected_side.min(disk.sides.saturating_sub(1));
-        let Some(sector) = disk.sector_mut(self.track, side, self.sector) else {
-            self.status = WD_STATUS_RECORD_NOT_FOUND;
-            return;
-        };
-        sector.copy_from_slice(&self.sector_buffer);
-    }
-
-    fn format_current_track(&mut self) {
-        let Some(disk) = self.disks[self.selected_drive].as_mut() else {
-            self.status = WD_STATUS_NOT_READY;
-            return;
-        };
-        let side = self.selected_side.min(disk.sides.saturating_sub(1));
-        if self.track >= disk.tracks {
-            self.status = WD_STATUS_RECORD_NOT_FOUND;
-            return;
-        }
-        for sector_number in 1..=disk.sectors_per_track {
-            if let Some(sector) = disk.sector_mut(self.track, side, sector_number) {
-                sector.fill(DRAGON_DOS_FORMAT_FILL);
-            }
-        }
-    }
-
-    fn tick(&mut self) {
-        self.tick_index();
-        if self.pending_drq_cycles != 0 {
-            self.pending_drq_cycles = self.pending_drq_cycles.saturating_sub(1);
-            if self.pending_drq_cycles == 0
-                && matches!(
-                    self.command,
-                    DragonDosCommand::ReadSector
-                        | DragonDosCommand::WriteSector
-                        | DragonDosCommand::WriteTrack
-                )
-            {
-                self.drq = true;
-                self.status |= WD_STATUS_DRQ;
-            }
-        }
-        if self.pending_intrq_cycles == 0 {
-            return;
-        }
-        self.pending_intrq_cycles = self.pending_intrq_cycles.saturating_sub(1);
-        if self.pending_intrq_cycles != 0 {
-            return;
-        }
-        self.status &= !WD_STATUS_BUSY;
-        self.raise_intrq();
-        self.command = DragonDosCommand::None;
-    }
-
-    fn tick_index(&mut self) {
-        self.index_cycle = self.index_cycle.saturating_add(1);
-        if self.index_cycle >= DRAGON_DOS_INDEX_PERIOD_CYCLES {
-            self.index_cycle = 0;
-        }
-    }
-
-    fn write_control(&mut self, value: u8) {
-        self.control = value;
-        self.selected_drive = usize::from(value & 0x03).min(DRAGON_DISK_DRIVES - 1);
-        self.refresh_ready_status();
-    }
-
-    fn control_status(&self) -> u8 {
-        let mut value = self.control & 0x3f;
-        if self.drq {
-            value |= 0x40;
-        }
-        if self.intrq {
-            value |= 0x80;
-        }
-        value
-    }
-
-    fn current_status(&self) -> u8 {
-        let mut status = self.status;
-        if self.drq {
-            status |= WD_STATUS_DRQ;
-        } else if self.status_uses_index_bit() && self.index_pulse_active() {
-            status |= WD_STATUS_INDEX;
-        }
-        if self.disks[self.selected_drive].is_none() {
-            status |= WD_STATUS_NOT_READY;
-        }
-        status
-    }
-
-    fn status_uses_index_bit(&self) -> bool {
-        matches!(self.status_kind, DragonDosStatusKind::TypeI)
-    }
-
-    fn index_pulse_active(&self) -> bool {
-        self.disks[self.selected_drive].is_some()
-            && self.index_cycle < DRAGON_DOS_INDEX_PULSE_CYCLES
-    }
-
-    fn refresh_ready_status(&mut self) {
-        if self.disks[self.selected_drive].is_none() {
-            self.status |= WD_STATUS_NOT_READY;
-        } else {
-            self.status &= !WD_STATUS_NOT_READY;
-        }
-    }
-
-    fn raise_intrq(&mut self) {
-        self.intrq = true;
-        if self.control & 0x20 != 0 {
-            self.pending_nmi_edge = true;
-        }
-    }
-
-    fn schedule_intrq(&mut self) {
-        self.pending_intrq_cycles = DRAGON_DOS_COMMAND_COMPLETE_CYCLES;
-    }
-
-    fn take_nmi_edge(&mut self) -> bool {
-        let pending = self.pending_nmi_edge;
-        self.pending_nmi_edge = false;
-        pending
-    }
-
-    fn drq_line(&self) -> bool {
-        self.drq
-    }
 }
 
 impl DragonCartridge {
@@ -2105,9 +1587,9 @@ impl DragonMemory {
         self.rom_read(addr).unwrap_or(NO_CARTRIDGE_BUS_VALUE)
     }
 
-    fn tick_disk_controller(&mut self) {
+    fn tick_disk_controller(&mut self, master_ticks: u64) {
         if let Some(controller) = &mut self.disk_controller {
-            controller.tick();
+            controller.tick(master_ticks);
         }
     }
 
@@ -2168,6 +1650,8 @@ impl DragonMemory {
             && let Some(controller) = &mut self.disk_controller
         {
             let value = controller.read(offset);
+            // DRQ can rise again before the next cycle, and the PIA latches edges.
+            self.sync_disk_drq_signal();
             return (
                 value,
                 Some(MemoryEvent::DeviceRead {
@@ -2234,6 +1718,7 @@ impl DragonMemory {
             && let Some(controller) = &mut self.disk_controller
         {
             controller.write(offset, value);
+            self.sync_disk_drq_signal();
             Some(MemoryEvent::DeviceWrite {
                 device: DeviceRegion::DiskController,
                 addr,
@@ -3905,6 +3390,25 @@ impl DragonState {
         self.memory.acia.as_ref().and_then(Acia6551::baud_rate)
     }
 
+    /// The disk controller's progress through a command, for a save state.
+    /// `None` when no disk has been mounted.
+    #[must_use]
+    pub fn disk_timing(&self) -> Option<&DragonDiskTiming> {
+        self.memory
+            .disk_controller
+            .as_ref()
+            .map(DragonDosController::timing)
+    }
+
+    /// Restore what [`Self::disk_timing`] returned when this state was saved.
+    pub fn restore_disk_timing(&mut self, timing: Option<DragonDiskTiming>) {
+        if let Some(controller) = &mut self.memory.disk_controller
+            && let Some(timing) = timing
+        {
+            controller.restore_timing(timing);
+        }
+    }
+
     /// Execute one bus cycle and return any observed memory/device event.
     pub fn step_cycle(&mut self) -> Option<MemoryEvent> {
         self.step_cycle_with_phase_windows(None)
@@ -3918,7 +3422,7 @@ impl DragonState {
         let phase_ticks = CpuPhaseMasterTicks::split(master_ticks);
 
         self.memory.tick_cartridge_autorun(self.cycles);
-        self.memory.tick_disk_controller();
+        self.memory.tick_disk_controller(master_ticks);
         self.memory.sync_disk_drq_signal();
         if self.memory.take_disk_nmi_edge() {
             self.cpu.nmi = true;
@@ -5207,308 +4711,93 @@ mod tests {
         format198x_dragon_data_dragon_disk::parse_vdk(&bytes).expect("test VDK should parse")
     }
 
-    #[test]
-    fn dragon_dos_controller_reads_sector_through_p2_registers() {
-        let rom = rom_with_reset_vector(0x8000);
-        let mut machine = DragonState::new(&rom);
-        let disk = test_disk(|payload| {
-            payload[0] = 0x55;
-            payload[255] = 0xaa;
-        });
+    /// Run the machine until `done`, and return the master ticks it took.
+    fn run_until(machine: &mut DragonState, mut done: impl FnMut(&mut DragonState) -> bool) -> u64 {
+        let start = machine.master_ticks();
+        for _ in 0..4_000_000 {
+            if done(machine) {
+                return machine.master_ticks() - start;
+            }
+            machine.step_cycle();
+        }
+        panic!("the disk controller is stuck");
+    }
 
+    fn disk_drq(machine: &mut DragonState) -> bool {
+        machine.memory.read_bus(0xFF40).0 & dragon_dos::WD_STATUS_DRQ != 0
+    }
+
+    /// Where [`idle_machine_with_disk`]'s NMI handler loops.
+    const NMI_HANDLER: u16 = 0x8010;
+
+    /// A machine whose CPU loops in ROM, so that only the test touches the disk.
+    fn idle_machine_with_disk(disk: DragonDiskImage) -> DragonState {
+        let mut rom = rom_with_reset_vector(0x8000);
+        // LDS #$7000, which also lets NMI through, then BRA *.
+        rom[..6].copy_from_slice(&[0x10, 0xCE, 0x70, 0x00, 0x20, 0xFE]);
+        rom[0x10..0x12].copy_from_slice(&[0x20, 0xFE]);
+        rom[0x3FFC..0x3FFE].copy_from_slice(&NMI_HANDLER.to_be_bytes());
+        let mut machine = DragonState::new(&rom);
         machine
             .insert_disk(0, disk)
             .expect("drive 0 insert should succeed");
-        machine.memory.write(0xFF48, 0x00);
-        machine.memory.write(0xFF41, 0);
-        machine.memory.write(0xFF42, 1);
-        machine.memory.write(0xFF40, 0x80);
-
-        let (first, _) = machine.memory.read_bus(0xFF43);
-        for _ in 1..255 {
-            for _ in 0..DRAGON_DOS_BYTE_CYCLES {
-                machine.memory.tick_disk_controller();
-            }
-            let _ = machine.memory.read_bus(0xFF43);
-        }
-        for _ in 0..DRAGON_DOS_BYTE_CYCLES {
-            machine.memory.tick_disk_controller();
-        }
-        let (last, _) = machine.memory.read_bus(0xFF43);
-        for _ in 0..DRAGON_DOS_BYTE_CYCLES {
-            machine.memory.tick_disk_controller();
-        }
-        let (status, _) = machine.memory.read_bus(0xFF40);
-
-        assert_eq!(first, 0x55);
-        assert_eq!(last, 0xaa);
-        assert_eq!(status & WD_STATUS_BUSY, 0);
+        machine
     }
 
     #[test]
     fn dragon_dos_final_byte_allows_pia_drq_ack_before_intrq() {
-        let rom = rom_with_reset_vector(0x8000);
-        let mut machine = DragonState::new(&rom);
-        machine
-            .insert_disk(
-                0,
-                test_disk(|payload| {
-                    payload[255] = 0xaa;
-                }),
-            )
-            .expect("drive 0 insert should succeed");
-
-        machine.memory.write(0xFF23, 0x37); // PIA1 CRB: CB1 rising-edge FIRQ enabled.
+        let mut machine = idle_machine_with_disk(test_disk(|payload| {
+            payload[0] = 0x55;
+            payload[255] = 0xaa;
+        }));
+        machine.memory.write(0xFF23, 0x36); // PIA1 CRB: CB1 rising edge, IRQB off.
         machine.memory.write(0xFF48, 0x20); // DragonDOS latch: drive 0, NMI enabled.
         machine.memory.write(0xFF42, 1);
         machine.memory.write(0xFF40, 0x80);
 
-        for _ in 0..255 {
-            machine.memory.sync_disk_drq_signal();
-            let _ = machine.memory.read_bus(0xFF43);
-            machine.memory.sync_disk_drq_signal();
+        let mut bytes = Vec::new();
+        for _ in 0..256 {
+            // DRQ reaches the CPU on the cartridge line, as PIA1's CB1 flag.
+            run_until(&mut machine, |machine| {
+                machine.memory.read_bus(0xFF23).0 & 0x80 != 0
+            });
+            bytes.push(machine.memory.read_bus(0xFF43).0);
             let _ = machine.memory.read_bus(0xFF22);
-            for _ in 0..DRAGON_DOS_BYTE_CYCLES {
-                machine.memory.tick_disk_controller();
+            assert_eq!(machine.memory.read_bus(0xFF23).0 & 0x80, 0);
+            assert!(machine.pc() < NMI_HANDLER);
+        }
+        assert_eq!((bytes[0], bytes[255]), (0x55, 0xaa));
+
+        // Two CRC bytes pass before INTRQ: 64 microseconds, or 916 ticks. Then
+        // the CPU finishes its instruction and stacks its registers.
+        let ticks = run_until(&mut machine, |machine| machine.pc() >= NMI_HANDLER);
+        assert!((1_200..=1_400).contains(&ticks), "{ticks} master ticks");
+        assert_eq!(machine.memory.read_bus(0xFF23).0 & 0x80, 0);
+        assert_eq!(machine.memory.read_bus(0xFF40).0, 0);
+    }
+
+    /// The disk has its own crystal, so a faster CPU gets more cycles a byte.
+    #[test]
+    fn dragon_dos_disk_keeps_its_speed_at_every_sam_rate() {
+        for (rate, cycle_ticks) in [(None, 16), (Some(0xFFD7), 8), (Some(0xFFD9), 8)] {
+            let mut machine = idle_machine_with_disk(test_disk(|_| {}));
+            if let Some(address) = rate {
+                machine.memory.write(address, 0);
             }
-        }
-
-        machine.memory.sync_disk_drq_signal();
-        let (last, _) = machine.memory.read_bus(0xFF43);
-        machine.memory.sync_disk_drq_signal();
-        let _ = machine.memory.read_bus(0xFF22);
-
-        assert_eq!(last, 0xaa);
-        assert!(!machine.memory.pia1.irq_b());
-        assert!(!machine.memory.take_disk_nmi_edge());
-
-        for _ in 0..DRAGON_DOS_BYTE_CYCLES {
-            machine.memory.tick_disk_controller();
-        }
-
-        assert!(machine.memory.take_disk_nmi_edge());
-        assert!(!machine.memory.pia1.irq_b());
-    }
-
-    #[test]
-    fn dragon_dos_controller_writes_sector_through_p2_registers() {
-        let rom = rom_with_reset_vector(0x8000);
-        let mut machine = DragonState::new(&rom);
-        machine
-            .insert_disk(0, test_disk(|_| {}))
-            .expect("drive 0 insert should succeed");
-
-        machine.memory.write(0xFF48, 0x00);
-        machine.memory.write(0xFF41, 0);
-        machine.memory.write(0xFF42, 2);
-        machine.memory.write(0xFF40, 0xA0);
-
-        let (initial_status, _) = machine.memory.read_bus(0xFF40);
-        assert_eq!(
-            initial_status & (WD_STATUS_BUSY | WD_STATUS_DRQ),
-            WD_STATUS_BUSY | WD_STATUS_DRQ
-        );
-
-        for index in 0..256 {
-            for _ in 0..DRAGON_DOS_BYTE_CYCLES {
-                machine.memory.tick_disk_controller();
+            machine.memory.write(0xFF40, 0x80);
+            run_until(&mut machine, disk_drq);
+            let _ = machine.memory.read_bus(0xFF43);
+            let (start, cycles) = (machine.master_ticks(), machine.cycles());
+            for _ in 0..200 {
+                run_until(&mut machine, disk_drq);
+                let _ = machine.memory.read_bus(0xFF43);
             }
-            let value = match index {
-                0 => 0x55,
-                255 => 0xaa,
-                _ => index as u8,
-            };
-            let _ = machine.memory.write(0xFF43, value);
+            // 200 bytes at 32 microseconds are 91,636.4 ticks of 14.31818 MHz.
+            let ticks = machine.master_ticks() - start;
+            assert!((91_610..=91_663).contains(&ticks), "{rate:x?}: {ticks}");
+            let cycles = machine.cycles() - cycles;
+            assert!(cycles.abs_diff(ticks / cycle_ticks) <= 2, "{rate:x?}");
         }
-        for _ in 0..DRAGON_DOS_BYTE_CYCLES {
-            machine.memory.tick_disk_controller();
-        }
-        let (final_status, _) = machine.memory.read_bus(0xFF40);
-
-        let controller = machine
-            .memory
-            .disk_controller
-            .as_ref()
-            .expect("disk controller should exist");
-        let disk = controller.disks[0]
-            .as_ref()
-            .expect("drive 0 should contain disk");
-        let sector = disk.sector(0, 0, 2).expect("sector 2 should exist");
-        assert_eq!(sector[0], 0x55);
-        assert_eq!(sector[1], 0x01);
-        assert_eq!(sector[255], 0xaa);
-        assert_eq!(final_status & (WD_STATUS_BUSY | WD_STATUS_DRQ), 0);
-    }
-
-    #[test]
-    fn dragon_dos_type_i_status_reports_periodic_index_pulse() {
-        let rom = rom_with_reset_vector(0x8000);
-        let mut machine = DragonState::new(&rom);
-        machine
-            .insert_disk(0, test_disk(|_| {}))
-            .expect("drive 0 insert should succeed");
-
-        machine.memory.write(0xFF48, 0x00);
-        let (initial_status, _) = machine.memory.read_bus(0xFF40);
-        assert_eq!(initial_status & WD_STATUS_INDEX, WD_STATUS_INDEX);
-
-        for _ in 0..DRAGON_DOS_INDEX_PULSE_CYCLES {
-            machine.memory.tick_disk_controller();
-        }
-        let (between_pulses, _) = machine.memory.read_bus(0xFF40);
-        assert_eq!(between_pulses & WD_STATUS_INDEX, 0);
-
-        for _ in 0..(DRAGON_DOS_INDEX_PERIOD_CYCLES - DRAGON_DOS_INDEX_PULSE_CYCLES) {
-            machine.memory.tick_disk_controller();
-        }
-        let (next_pulse, _) = machine.memory.read_bus(0xFF40);
-        assert_eq!(next_pulse & WD_STATUS_INDEX, WD_STATUS_INDEX);
-    }
-
-    #[test]
-    fn dragon_dos_write_track_formats_current_vdk_track() {
-        let rom = rom_with_reset_vector(0x8000);
-        let mut machine = DragonState::new(&rom);
-        machine
-            .insert_disk(
-                0,
-                test_disk(|payload| {
-                    let track_2_start = 2 * 18 * 256;
-                    payload[track_2_start..track_2_start + 18 * 256].fill(0x5a);
-                }),
-            )
-            .expect("drive 0 insert should succeed");
-
-        machine.memory.write(0xFF48, 0x00);
-        machine.memory.write(0xFF41, 2);
-        machine.memory.write(0xFF40, 0xF0);
-        let (initial_status, _) = machine.memory.read_bus(0xFF40);
-        assert_eq!(
-            initial_status & (WD_STATUS_BUSY | WD_STATUS_DRQ),
-            WD_STATUS_BUSY | WD_STATUS_DRQ
-        );
-
-        for index in 0..DRAGON_DOS_RAW_TRACK_BYTES {
-            for _ in 0..DRAGON_DOS_BYTE_CYCLES {
-                machine.memory.tick_disk_controller();
-            }
-            let _ = machine.memory.write(0xFF43, index as u8);
-        }
-        for _ in 0..DRAGON_DOS_BYTE_CYCLES {
-            machine.memory.tick_disk_controller();
-        }
-        let (final_status, _) = machine.memory.read_bus(0xFF40);
-
-        let controller = machine
-            .memory
-            .disk_controller
-            .as_ref()
-            .expect("disk controller should exist");
-        let disk = controller.disks[0]
-            .as_ref()
-            .expect("drive 0 should contain disk");
-        for sector_number in 1..=18 {
-            assert!(
-                disk.sector(2, 0, sector_number)
-                    .expect("formatted sector should exist")
-                    .iter()
-                    .all(|&byte| byte == DRAGON_DOS_FORMAT_FILL)
-            );
-        }
-        assert_eq!(final_status & (WD_STATUS_BUSY | WD_STATUS_DRQ), 0);
-    }
-
-    #[test]
-    fn dragon_dos_write_track_respects_write_protect() {
-        let rom = rom_with_reset_vector(0x8000);
-        let mut machine = DragonState::new(&rom);
-        machine
-            .insert_disk(
-                0,
-                test_disk(|payload| {
-                    payload[0] = 0x33;
-                }),
-            )
-            .expect("drive 0 insert should succeed");
-        machine
-            .set_disk_write_protected(0, true)
-            .expect("drive 0 write-protect should succeed");
-
-        machine.memory.write(0xFF48, 0x00);
-        machine.memory.write(0xFF40, 0xF0);
-        let (command_status, _) = machine.memory.read_bus(0xFF40);
-        let _ = machine.memory.write(0xFF43, 0x99);
-
-        let controller = machine
-            .memory
-            .disk_controller
-            .as_ref()
-            .expect("disk controller should exist");
-        let disk = controller.disks[0]
-            .as_ref()
-            .expect("drive 0 should contain disk");
-        assert_eq!(
-            command_status & WD_STATUS_WRITE_PROTECT,
-            WD_STATUS_WRITE_PROTECT
-        );
-        assert_eq!(command_status & (WD_STATUS_BUSY | WD_STATUS_DRQ), 0);
-        assert_eq!(disk.sector(0, 0, 1).expect("sector 1")[0], 0x33);
-    }
-
-    #[test]
-    fn dragon_dos_write_sector_respects_write_protect() {
-        let rom = rom_with_reset_vector(0x8000);
-        let mut machine = DragonState::new(&rom);
-        machine
-            .insert_disk(
-                0,
-                test_disk(|payload| {
-                    payload[18 * 256] = 0x33;
-                }),
-            )
-            .expect("drive 0 insert should succeed");
-        machine
-            .set_disk_write_protected(0, true)
-            .expect("drive 0 write-protect should succeed");
-
-        machine.memory.write(0xFF48, 0x00);
-        machine.memory.write(0xFF41, 1);
-        machine.memory.write(0xFF42, 1);
-        machine.memory.write(0xFF40, 0xA0);
-        let (command_status, _) = machine.memory.read_bus(0xFF40);
-        assert_eq!(
-            command_status & WD_STATUS_WRITE_PROTECT,
-            WD_STATUS_WRITE_PROTECT
-        );
-        let _ = machine.memory.write(0xFF43, 0x99);
-        let (status, _) = machine.memory.read_bus(0xFF40);
-
-        let controller = machine
-            .memory
-            .disk_controller
-            .as_ref()
-            .expect("disk controller should exist");
-        let disk = controller.disks[0]
-            .as_ref()
-            .expect("drive 0 should contain disk");
-        assert_eq!(status & WD_STATUS_WRITE_PROTECT, WD_STATUS_WRITE_PROTECT);
-        assert_eq!(status & (WD_STATUS_BUSY | WD_STATUS_DRQ), 0);
-        assert_eq!(disk.sector(1, 0, 1).expect("sector 1")[0], 0x33);
-    }
-
-    #[test]
-    fn dragon_dos_controller_reports_record_not_found() {
-        let rom = rom_with_reset_vector(0x8000);
-        let mut machine = DragonState::new(&rom);
-        machine
-            .insert_disk(0, test_disk(|_| {}))
-            .expect("drive 0 insert should succeed");
-
-        machine.memory.write(0xFF42, 19);
-        machine.memory.write(0xFF40, 0x80);
-        let (status, _) = machine.memory.read_bus(0xFF40);
-
-        assert_ne!(status & WD_STATUS_RECORD_NOT_FOUND, 0);
     }
 
     #[test]
