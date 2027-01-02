@@ -203,6 +203,72 @@ fn dragon64_exec_48000_enters_sixty_four_kib_mode() {
     );
 }
 
+/// Writes `$55` to `$4000` and `$AA` to `$C000` in the all-RAM map, and leaves
+/// what `$4000` then holds in `$5FFF`: `$55` (85) if they are separate bytes,
+/// `$AA` (170) if they are the same one.
+const ALL_RAM_PROBE: [u8; 27] = [
+    0x1A, 0x50, // ORCC #$50
+    0xB7, 0xFF, 0xDF, // STA $FFDF: TY set
+    0x86, 0x55, 0xB7, 0x40, 0x00, // $55 -> $4000
+    0x86, 0xAA, 0xB7, 0xC0, 0x00, // $AA -> $C000
+    0xF6, 0x40, 0x00, // LDB $4000
+    0xF7, 0xFF, 0xDE, // STB $FFDE: TY clear
+    0xF7, 0x5F, 0xFF, // STB $5FFF
+    0x1C, 0xAF, // ANDCC #$AF
+    0x39, // RTS
+];
+
+fn all_ram_probe_result(
+    session: &mut HeadlessSession<DragonRuntime, DragonSessionQueryProvider>,
+) -> Vec<String> {
+    session
+        .run_frames(30)
+        .expect("Dragon ROM should idle after reaching BASIC prompt");
+    for (addr, value) in (0x6000..).zip(ALL_RAM_PROBE) {
+        ScriptStep::PokeByte { addr, value }
+            .execute(session)
+            .expect("poke the probe");
+    }
+    ScriptStep::TypeString {
+        text: "CLS:EXEC 24576:PRINT PEEK(24575);PEEK(&HFF22) AND 4\n".into(),
+        hold_frames: Some(KEY_EDGE_FRAMES),
+        settle_frames: Some(60),
+    }
+    .execute(session)
+    .expect("run the probe");
+    screen_text_lines(session)
+}
+
+/// PIA1 PB2 reads 4 on a Dragon 32 with sixteen 16K x 1 chips. Such a board has
+/// no "hidden" RAM: R. W. Hall, "Upgrading Dragon 32s to 64k of RAM" (National
+/// Dragon Users Group, 1985), "First Steps".
+#[test]
+fn dragon32_real_rom_finds_32k_of_ram_in_the_all_ram_map() {
+    let Some(mut session) = booted_dragon_session() else {
+        emu198x_test_skip::skip!("Dragon 32 ROM not staged (EMU198X_DRAGON32_ROM)");
+    };
+    let lines = all_ram_probe_result(&mut session);
+    assert!(
+        lines.iter().any(|line| line.trim() == "170  4"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn dragon64_real_rom_finds_64k_of_ram_in_the_all_ram_map() {
+    let Some(mut session) = booted_dragon64_session() else {
+        emu198x_test_skip::skip!("Dragon 64 ROM not staged (EMU198X_DRAGON64_ROM)");
+    };
+    session
+        .wait_for_boot(BOOT_FRAME_BUDGET)
+        .expect("Dragon 64 ROM should reach BASIC prompt");
+    let lines = all_ram_probe_result(&mut session);
+    assert!(
+        lines.iter().any(|line| line.trim().starts_with("85 ")),
+        "{lines:?}"
+    );
+}
+
 #[test]
 fn dragon32_real_rom_echoes_basic_keyboard_input() {
     let Some(mut session) = booted_dragon_session() else {

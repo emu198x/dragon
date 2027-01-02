@@ -1894,50 +1894,78 @@ impl DragonMemory {
     }
 
     fn capture_text_screen(&self) -> TextScreen {
-        let base = usize::from(self.text_screen_base());
-        TextScreen::capture(|offset| self.ram[(base + offset) & (FULL_RAM_SIZE - 1)])
+        let base = self.text_screen_base();
+        TextScreen::capture(|offset| self.ram[self.display_ram_index(base, offset)])
     }
 
     fn display_byte(&self, offset: usize) -> u8 {
-        let base = usize::from(self.vdg_display_base());
-        self.ram[(base + offset) & (FULL_RAM_SIZE - 1)]
+        self.ram[self.display_ram_index(self.vdg_display_base(), offset)]
+    }
+
+    fn display_ram_index(&self, base: u16, offset: usize) -> usize {
+        let addr = base.wrapping_add(offset as u16);
+        self.ram_index(addr, addr & 0x8000 != 0)
     }
 
     fn mpu_ram_index(&self, addr: u16) -> Option<usize> {
-        if self.sam.ty() {
-            return (addr < 0xFF00).then_some(self.sam_physical_ram_index(addr));
-        }
-        if addr < 0x8000 {
-            return Some(self.sam_physical_ram_index(addr));
-        }
-        None
-    }
-
-    fn sam_physical_ram_index(&self, addr: u16) -> usize {
-        let page = if self.sam_selects_upper_page() {
-            RAM_SIZE
+        let top_bit = if self.sam.ty() {
+            if addr >= 0xFF00 {
+                return None;
+            }
+            addr & 0x8000 != 0
         } else {
-            0
+            if addr >= 0x8000 {
+                return None;
+            }
+            self.sam.page_select()
         };
-        usize::from(addr) | page
+        Some(self.ram_index(addr, top_bit))
     }
 
-    /// Whether the SAM's page bit, P1, moves the processor's lower 32 KiB to
-    /// the upper half of RAM.
+    /// Where the SAM puts an address in RAM. `top_bit` is the sixteenth address
+    /// bit: P1 for the processor in map type 0, A15 in map type 1, and B15 for
+    /// the display.
     ///
-    /// P1 stands in for address line A15, which only the 64 KiB memory sizes
-    /// (M1 set) bring out to the RAM chips. With the 4 KiB and 16 KiB sizes, in
-    /// one bank or two, it is a "don't care". The later SN74LS785 reads it with
-    /// the 16 KiB size to tell 16K x 4 chips from 16K x 1 and doesn't page
-    /// either. Motorola, "FAST and LS TTL Data", SN74LS783/MC6883 and SN74LS785
-    /// data sheet: "Page Switch" (p. 5-337) and "Memory Size" (p. 5-338).
+    /// P1 stands in for A15 in map type 0 only. In map type 1 it has "no
+    /// effect", on the SN74LS783 and the later SN74LS785 alike.
     ///
-    /// In map type 1, the all-RAM map, the SAM puts out A15 itself and P1 has
-    /// "no effect", on both chips: Figure 6, note 3 (p. 5-331), and Figures 15
-    /// and 16 (pp. 5-340 and 5-341).
-    const fn sam_selects_upper_page(&self) -> bool {
+    /// Only the 64 KiB memory sizes (M1 set) bring the top bit out to the RAM
+    /// chips. With the 4 KiB and 16 KiB sizes nothing tells the two halves of
+    /// the address space apart, so the upper 32 KiB repeats the lower. The
+    /// SN74LS785 reads P1 with the 16 KiB size to tell 16K x 4 chips from
+    /// 16K x 1, and doesn't page either.
+    ///
+    /// Motorola, "FAST and LS TTL Data", SN74LS783/MC6883 and SN74LS785 data
+    /// sheet: Figure 6 and its note 3 (p. 5-331), "Page Switch" (p. 5-337),
+    /// "Memory Size" (p. 5-338), Figures 15 and 16 (pp. 5-340 and 5-341).
+    ///
+    /// A program can also select 64K chips on a board with 16K ones. The SAM
+    /// then drives the second bank's row strobe with an address bit. I have no
+    /// source for what that returns, so the 32 KiB stays where it was.
+    fn ram_index(&self, addr: u16, top_bit: bool) -> usize {
         const M1: u8 = 0b10;
-        !self.sam.ty() && self.sam.page_select() && self.sam.memory_size() & M1 != 0
+        let low = usize::from(addr & 0x7FFF);
+        if top_bit && self.sam.memory_size() & M1 != 0 && self.has_64k_ram() {
+            low | RAM_SIZE
+        } else {
+            low
+        }
+    }
+
+    /// Whether the board has a second 32 KiB for address line A15 to select.
+    ///
+    /// The Dragon 32 here is Dragon Data's "C.P.U. Siemens" board of March 1982:
+    /// two 16K x 1 banks, with A15 unconnected to them and the RAM-type input,
+    /// PIA1 PB2, tied to +5 V (drawing sheets 1 and 2). BASIC reads that and
+    /// programs the SAM for 16K chips. The "C.P.U. OKI" board could instead take
+    /// eight 32K chips, which were often 64K ones with faults in one half, and
+    /// then PB2 reads low. That fitting is not modelled. R. W. Hall, "Upgrading
+    /// Dragon 32s to 64k of RAM" (National Dragon Users Group, 1985).
+    fn has_64k_ram(&self) -> bool {
+        matches!(
+            self.model,
+            DragonHardwareModel::Dragon64Compat | DragonHardwareModel::Dragon64Mode
+        )
     }
 
     fn internal_rom_window(addr: u16) -> bool {
@@ -4432,6 +4460,7 @@ mod tests {
         memory.install_dragon64_mode_rom(&mode_rom);
         memory.ram[0x8000] = 0x24;
 
+        memory.write(0xFFDD, 0x00); // SAM M1 set: 64 KiB, as the real ROM selects at reset.
         memory.write(0xFF22, 0x04); // PIA1 DDRB: PB2 drives the Dragon 64 ROM select line.
         memory.write(0xFF23, 0x04); // PIA1 control B: select port data register.
         memory.write(0xFF22, 0x00); // PB2 low selects the 64K BASIC ROM.
@@ -4535,6 +4564,56 @@ mod tests {
             memory.write(0xFFDE, 0x00); // SAM TY clear: P1 pages again.
             assert_eq!(memory.read_fetch(0x1234), 0x22);
         }
+    }
+
+    /// Motorola's data sheet, Figure 6 (p. 5-331): with 16K chips the SAM puts
+    /// out A0 to A13 and picks a bank with A14. A15 goes nowhere. The display's
+    /// B15 is missing in the same way.
+    #[test]
+    fn the_upper_half_of_a_32k_all_ram_map_repeats_the_lower() {
+        // The size BASIC selects, then both 64 KiB sizes on the same board.
+        for memory_size in [&[0xFFDB][..], &[0xFFDD], &[0xFFDB, 0xFFDD]] {
+            let mut memory = memory_for(DragonHardwareModel::Dragon32);
+            for &latch in memory_size {
+                memory.write(latch, 0x00);
+            }
+            memory.write(0xFFDF, 0x00); // SAM TY set.
+            memory.write(0x0400, 0x11);
+            assert_eq!(memory.read_fetch(0x8400), 0x11);
+            memory.write(0x8400, 0x22);
+            assert_eq!(memory.read_fetch(0x0400), 0x22);
+            memory.write(0xFEFF, 0x33);
+            assert_eq!(memory.read_fetch(0x7EFF), 0x33);
+
+            memory.write(0xFFDE, 0x00); // SAM TY clear.
+            assert_eq!(memory.read_fetch(0x0400), 0x22);
+
+            memory.write(0xFFC9, 0x00); // Display at $0400, then $8400.
+            memory.write(0xFFD3, 0x00);
+            memory.sync_vdg_display_base_from_sam();
+            assert_eq!(memory.display_byte(0), 0x22);
+        }
+    }
+
+    #[test]
+    fn a_64k_board_has_a_second_32k_only_with_the_sam_set_for_64k_chips() {
+        let mut memory = memory_for(DragonHardwareModel::Dragon64Compat);
+        memory.write(0xFFDD, 0x00); // M1 set: 64 KiB.
+        memory.write(0xFFDF, 0x00); // SAM TY set.
+        memory.write(0x0400, 0x11);
+        memory.write(0x8400, 0x22);
+        assert_eq!(memory.read_fetch(0x0400), 0x11);
+        assert_eq!(memory.read_fetch(0x8400), 0x22);
+
+        memory.write(0xFFC9, 0x00); // Display at $0400, then $8400.
+        memory.write(0xFFD3, 0x00);
+        memory.sync_vdg_display_base_from_sam();
+        assert_eq!(memory.display_byte(0), 0x22);
+
+        memory.write(0xFFDC, 0x00); // M0 alone: 16 KiB chips.
+        memory.write(0xFFDB, 0x00);
+        assert_eq!(memory.read_fetch(0x8400), 0x11);
+        assert_eq!(memory.display_byte(0), 0x11);
     }
 
     #[test]
